@@ -1,5 +1,8 @@
 module RhoDyn
 
+using Distributions: TDist, Normal, cdf, quantile
+using Random: default_rng, MersenneTwister, shuffle
+
 export ResidenceWindow, Observation, score_trace, score_records, shortlist, joint_exchange_bounds
 
 struct ResidenceWindow
@@ -150,5 +153,6 @@ end
 
 include("sensitivity.jl")
 include("analysis.jl")
+include("uncertainty.jl")
 
 end

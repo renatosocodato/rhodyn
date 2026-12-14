@@ -15,7 +15,8 @@ function equivalence_from_interval(estimate, ci_low, ci_high, margin;
                                    rope_mass=nothing, rope_threshold=0.95)
     margin > 0 || throw(ArgumentError("margin must be positive"))
     interval_inside_margin = -margin <= ci_low && ci_high <= margin
-    return (; estimate, ci_low, ci_high, margin, interval_inside_margin, rope_mass, rope_threshold)
+    return (; estimate, ci_low, ci_high, margin, interval_inside_margin, rope_mass, rope_threshold,
+            passes=interval_inside_margin && (isnothing(rope_mass) || rope_mass >= rope_threshold))
 end
 
 function rope_mass(samples, margin)

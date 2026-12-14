@@ -25,7 +25,9 @@ jobs:
       - name: Julia unit and parity tests
         env:
           RHODYN_RC5_FIXTURES: /tmp/rhodyn-fixtures
-        run: julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
+        run: |
+          julia --startup-file=no --project=capsules/julia -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
   lean:
     runs-on: ubuntu-latest
     steps:

@@ -103,3 +103,47 @@ end
         end
     end
 end
+
+@testset "Grouped resampling and equivalence" begin
+    sample = [0.0,0.0,9.0]
+    labels = ["a","a","b"]
+    result = bootstrap_interval(sample; group_labels=labels, n_resamples=512, seed=7)
+    @test result.interval.estimate == 3.0
+    @test Set(result.distribution) == Set([0.0,3.0,9.0])
+    @test result.diagnostics.unit_count == 2
+    @test result.distribution == bootstrap_interval(sample; group_labels=labels, n_resamples=512, seed=7).distribution
+    lengths = bootstrap_interval(sample; statistic=length,group_labels=labels,n_resamples=512,seed=7)
+    @test Set(lengths.distribution) == Set([2,3,4])
+    @test (result.interval.lower, result.interval.upper) == (0,9)
+    stats = permutation_test(sample, [0.0,0.0]; group_labels_a=labels, group_labels_b=["a","c"], seed=8)
+    @test (stats.n_units_a,stats.n_units_b,stats.observed) == (2,2,4.5)
+    @test Set(stats.null_distribution) == Set([-4.5,4.5])
+    @test stats.p_value == 1
+    tail = permutation_test(sample, [0.,0.]; group_labels_a=labels,group_labels_b=["a","c"],seed=8,alternative="greater")
+    @test tail.null_distribution == stats.null_distribution
+    @test tail.p_value == (count(>=(tail.observed), tail.null_distribution)+1)/1001
+    @test_throws ArgumentError permutation_test(sample,[0.,0.];group_labels_a=labels)
+    @test_throws ArgumentError bootstrap_interval(sample; group_labels=["a"])
+    @test_throws ArgumentError bootstrap_interval([NaN,0])
+    @test_throws ArgumentError bootstrap_interval(sample; n_resamples=0)
+
+    x = [-.4,-.23,-.1,.02,.08,.2,.3,.38]
+    y = [-.36,-.16,-.02,.08,.14,.15,.22]
+    # Frozen rc5 Python oracles, using SciPy t and statistics.NormalDist respectively.
+    for (pref, expected_one, expected_welch) in (
+        (true, (-0.14710499780689637, 0.20960499780689637, 0.012259673115969502),
+               (-0.19203509117520037, 0.24024937688948608, 0.020834105467865082)),
+        (false, (-0.12359597168144545, 0.18609597168144545, 0.0021531911297716032),
+                (-0.1764414502550974, 0.2246557359693831, 0.01182370137436323)))
+        one = one_sample_tost(x,.3; prefer_scipy=pref)
+        welch = two_sample_welch_tost(x,y,.3; prefer_scipy=pref)
+        for (calculated, reference) in ((one,expected_one),(welch,expected_welch))
+            @test all(isapprox.((calculated.ci_low,calculated.ci_high,calculated.p_tost),reference; atol=1e-10,rtol=0))
+            @test calculated.passes
+        end
+        @test welch.df ≈ 12.828175810581433
+    end
+    @test !one_sample_tost(x,.3;rope_samples=[0.,1.]).passes
+    @test_throws ArgumentError one_sample_tost([1.,1.],0.5)
+    @test_throws ArgumentError two_sample_welch_tost([1.,1.],[2.,2.],0.5)
+end

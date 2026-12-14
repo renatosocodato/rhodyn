@@ -18,6 +18,7 @@ The capsules install separately. Only the parity job runs Python. The Julia pack
 
 ```sh
 python3 capsules/shared/export_rc5.py /path/to/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-fixtures
+julia --startup-file=no --project=capsules/julia -e 'using Pkg; Pkg.instantiate()'
 RHODYN_RC5_FIXTURES=/tmp/rhodyn-fixtures julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
 (cd capsules/lean && lake build)
 ```
@@ -32,12 +33,20 @@ Local Julia verification covered 180 HeLa ERK cells and 360 DRG calcium episodes
 | Residence and amplitude | Left-hold residence, peak and dwell intervals implemented and checked on the two archived cohorts. | Proved terminal signal independence for the interval construction, additivity of residence across interval lists, residence bounded by total duration, monotonicity under nested windows and dwell sum conservation. Proved positivity of emitted dwell durations. Maximal consecutive run structure and endpoint correctness still require proofs. |
 | Shortlists and paired outcomes | Deterministic reference, exact count bounds, joint tie bounds and endpoint extrema implemented. Checked joint and endpoint bounds by enumerating every admissible list for all pairs of four-element ternary score vectors at every list size. | Proved the admissible overlap interval, constructive realization by sublists of the disjoint cutoff groups, and the discordance bounds for selections of equal size on a shared roster. The joint-cutoff and endpoint algorithms still require proofs. |
 | Window sensitivity and reserve | Grid, single-trace sweep and two scalar reserve helpers implemented. Extend cohort and output parity. | Prove clipping and invariance properties under explicit baseline and scale hypotheses. |
-| Coupling, simulations and models | Implemented interval equivalence, ROPE mass and summaries, Pearson correlation, first observed threshold passage, and weighted endpoint model ranking. Still port TOST, confidence intervals, resampling, stochastic dynamics, controller models, and remaining baselines. Compare seeded decisions and deterministic fixtures. For different RNGs compare distributional quantities under stated tolerances. | Specify the hypotheses and law for each numerical method before proving feasibility, invariance, monotonicity or error bounds. Model adequacy is tested on data. |
+| Coupling, simulations and models | Implemented interval equivalence, ROPE mass and summaries, Pearson correlation, first observed threshold passage, and weighted endpoint model ranking. Implemented one-sample and Welch TOST, grouped percentile bootstrap and permutation tests. Still port stochastic dynamics, controller models and remaining baselines. | Proved grouped resample length, split sizes and multiset conservation for permutations, the bounds and monotonicity of the add-one simulated tail count, and ordered interval containment. These properties concern the calculation. Coverage, exchangeability and model adequacy depend on the experimental design. |
 | I/O and application | Port scientific adapters, reports, CLI and plotting as independent adapters around the Julia core. Preserve the existing Python API/dashboard. Build a Julia service adapter where it can preserve the documented scientific behavior. | Preserve explicit schema and total functions where possible. Software integration remains an executable check. |
 
 The exact Lean model uses nonnegative time ticks and signed integer signals. Uniform scales preserve order in exact arithmetic. A formal correspondence with Float64 still needs either an exact-input interface or a rounding analysis that covers cutoff equality, identifier ordering and adjacent timestamp differences. The theorem reports list standard Lean principles. No project-specific axioms have been added.
 
 Astra 6.3 reviewed the frozen reference and parity contract. Fable 5.2 reviewed the Lean statements and identified the remaining proof obligations for run structure, finite sets and numeric refinement. Each proof passes the Lean checker independently of those reviews.
+
+## Statistical semantics
+
+The bootstrap draws as many groups as there are distinct labels and carries all observations from each draw, including repeated draws. The permutation test instead reduces every group to one arithmetic mean within its arm and rearranges those means. With unequal group sizes, the default statistics therefore weight observations and groups differently. Where a physical unit contributes to both arms, a paired design requires a different permutation procedure.
+
+Seeded runs reproduce within Julia with a fixed software environment. Julia and Python use different random streams and rearrangement algorithms. The tests compare the support of a small grouped design and check the add-one formula directly. The Monte Carlo minimum of 1/(B+1) depends on the draw count B. The minimum over all assignments depends on the experimental design.
+
+Julia uses Distributions.jl for the Student t calculation and the normal approximation. The tests compare both paths against archived Python values for one-sample and unequal-size Welch examples. Lean represents ordered intervals with exact integer endpoints. Its proofs do not establish numerical agreement for every input or validate a statistical design.
 
 ## Release and manuscript integration
 
