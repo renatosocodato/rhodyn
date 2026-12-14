@@ -1,0 +1,48 @@
+name: Numerical and formal capsules
+on:
+  pull_request:
+    paths: ['capsules/**', '.github/workflows/capsules.yml']
+  push:
+    paths: ['capsules/**', '.github/workflows/capsules.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  julia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Fetch and verify the frozen reference
+        run: |
+          curl --retry 3 -fLsS https://zenodo.org/records/25085786/files/20261210_rhodyn_rc5_reproduction_archive_aligned.zip -o /tmp/rc5.zip
+          echo '229ac2504e1c1bb5f157cc86085037795b60f5c83025ff8dba42c3819218d694  /tmp/rc5.zip' | sha256sum -c
+          unzip -q /tmp/rc5.zip -d /tmp/rhodyn-reference
+          tar -xzf /tmp/rhodyn-reference/20261210_rhodyn_rc5_reproduction_archive_aligned/reproducibility/rhodyn-jcs-tools-resources-rc5.tar.gz -C /tmp/rhodyn-reference
+          python3 capsules/shared/export_rc5.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-fixtures
+      - name: Julia unit and parity tests
+        env:
+          RHODYN_RC5_FIXTURES: /tmp/rhodyn-fixtures
+        run: |
+          julia --startup-file=no --project=capsules/julia -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
+          python3 capsules/shared/check_cli.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 --public-lineage case_studies/mlci_public_man_track_subset.txt
+          python3 capsules/shared/check_service.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
+  lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: capsules/lean
+      - name: Reject unfinished proofs or new axioms
+        working-directory: capsules/lean
+        run: |
+          ! grep -ERn '\b(sorry|admit|axiom)\b' --include='*.lean' .
+          for file in RhoDyn/*.lean; do
+            lake env lean "$file" > /tmp/rhodyn-axioms
+            cat /tmp/rhodyn-axioms
+            ! grep -F 'sorryAx' /tmp/rhodyn-axioms
+          done

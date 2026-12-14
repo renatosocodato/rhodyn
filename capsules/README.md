@@ -1,0 +1,102 @@
+# RhoDyn Julia and Lean 4 capsules
+
+The [December 2026 manuscript archive](https://doi.org/10.5281/zenodo.25123507) fixes the analysis reference at rc5 commit `4f1d99bb3a31c2fc73bc1eb0898b87529129f851`. GitHub v0.1.0 and the Python main branch are separate software references. Their historical interval handling must not be used as the manuscript oracle.
+
+| Directory | Responsibility |
+|---|---|
+| `julia/` | Native Julia package with the rc5 numerical contract. |
+| `lean/` | Lean 4 library for exact discrete-time mathematics. |
+| `shared/` | Versioned fixture export from the archived Python reference. |
+
+The capsules install separately. Only the parity job runs Python. The Julia package has no Python runtime dependency, and the Lean library uses the pinned standard library. The manuscript's R figure scripts remain in its reproduction archive.
+
+## Reproduce the checks
+
+1. Extract the frozen source archive inside the [December reproduction package](https://doi.org/10.5281/zenodo.25123507).
+2. Generate fixtures into a new directory. The exporter reads the included HeLa and DRG trace tables and the archived Python scorer. Files use tab-separated scalar fields and an ordered segment field.
+3. Run the package tests and Lean build from the repository root.
+
+```sh
+python3 capsules/shared/export_rc5.py /path/to/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-fixtures
+julia --startup-file=no --project=capsules/julia -e 'using Pkg; Pkg.instantiate()'
+RHODYN_RC5_FIXTURES=/tmp/rhodyn-fixtures julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
+(cd capsules/lean && lake build)
+```
+
+Local Julia verification covered 180 HeLa ERK cells and 360 DRG calcium episodes. Membership and integer bounds must match exactly. Scalar and segment comparisons allow absolute differences of up to 1e-10. At six decimal places the ERK disagreement is 22 memberships with a fixed peak list, and DRG permits 0–32. One exchange changes two memberships.
+
+## Port and proof map
+
+| Area | Julia target | Lean target and evidence |
+|---|---|---|
+| Validation and trajectory grouping | In-memory observations, stable group order, duplicate-time rejection and exclusions implemented. The capsule reads the four tidy CSV schemas and provides residence, shortlist, sensitivity, coupling, reserve, endpoint comparison, controller and report commands. | Proved composite-key membership, disjointness and conservation of row multiplicity after selecting and sorting one group with its complement. CSV decoding and time validation are executable checks. |
+| Residence and amplitude | Left-hold residence, peak and dwell intervals implemented and checked on the two archived cohorts. | Proved terminal signal independence for the interval construction, additivity of residence across interval lists, residence bounded by total duration, monotonicity under nested windows and dwell sum conservation. Proved that a nonempty in-window block of positive intervals between out-of-window neighbours emits exactly one dwell. Each dwell is positive and bounded by total residence. For ordered exact timestamps the interval sum equals the endpoint difference. |
+| Shortlists and paired outcomes | Deterministic reference, exact count bounds, joint tie bounds and endpoint extrema implemented. Checked joint and endpoint bounds by enumerating every admissible list for all pairs of four-element ternary score vectors at every list size. | Proved the admissible overlap interval, constructive realization by sublists of the disjoint cutoff groups, and the discordance bounds for selections of equal size on a shared roster. The joint-cutoff and endpoint algorithms still require proofs. |
+| Window sensitivity and reserve | Grid, single-trace sweep and two scalar reserve helpers implemented. Extend cohort and output parity. | Prove clipping and invariance properties under explicit baseline and scale hypotheses. |
+| Coupling, simulations and models | Implemented interval equivalence, ROPE mass and summaries, Pearson correlation, first observed threshold passage, and weighted endpoint model ranking. Implemented one-sample and Welch TOST, grouped percentile bootstrap and permutation tests. Implemented the direct stochastic method, sequential tau-leap and the deterministic controller. Ported the Cell Tracking Challenge feature, lineage and uncompressed TIFF adapters. Ported the eleven deterministic baseline comparators and the trajectory, coupling, reserve and architecture decision rules. Remaining work includes plots and optional benchmark runners. | Proved grouped resample length, split sizes and multiset conservation for permutations, the bounds and monotonicity of the add-one simulated tail count, and ordered interval containment. Also proved exact scaled clipping, conservation for a balanced two-component reaction, and fixed-step time bounds. Coverage, exchangeability and model adequacy depend on the experimental design. |
+| I/O and application | The local JSON service exposes the six analytical operations and the synchronous job route. File uploads, output bundles and persistent jobs remain outside the Julia service. | Proved round trips for the six operation names and rejection independent of the analysis callback when schema issues are present. HTTP and JSON handling are executable checks. |
+
+The exact Lean model uses nonnegative time ticks and signed integer signals. Uniform scales preserve order in exact arithmetic. A formal correspondence with Float64 still needs either an exact-input interface or a rounding analysis that covers cutoff equality, identifier ordering and adjacent timestamp differences. The theorem reports list standard Lean principles. No project-specific axioms have been added.
+
+Astra 6.3 reviewed the frozen reference and parity contract. Fable 5.2 reviewed the Lean statements and identified the remaining proof obligations for run structure, finite sets and numeric refinement. Each proof passes the Lean checker independently of those reviews.
+
+## Julia command line
+
+```sh
+julia --project=capsules/julia capsules/julia/bin/rhodyn.jl --help
+julia --project=capsules/julia capsules/julia/bin/rhodyn.jl score-residence tracks.csv --low 0.7623 --high 1e12
+julia --project=capsules/julia capsules/julia/bin/rhodyn.jl shortlist tracks.csv --low 0.7623 --high 1e12 --size 45 --digits 6 --out shortlist
+python3 capsules/shared/check_cli.py /path/to/rhodyn-jcs-tools-resources-rc5
+```
+
+The same input file can be used with the Python and Julia commands. The comparison tests cover eleven commands, including validation for each schema, and compare the complete shortlist tables from the public ERK and DRG cases. Membership export is sorted by condition, replicate, and cell identifier. Tie ordering remains condition, cell identifier, and replicate. Raw residence and rounded ranking scores have separate columns. The statistical provenance records identify the Julia version. Sensitivity reports also record their source path.
+
+The Julia reader uses CSV.jl for UTF-8 CSV and preserves numeric-looking IDs as strings. Parser recovery for malformed quoting and duplicate headers and the accepted syntax for unusual numeric tokens can differ from Python. Use unique headers and standard decimal or scientific notation. Reserve summaries retain the legacy condition and sample ID grouping. To keep reserve measurements from independent replicates separate, use distinct sample IDs or separate reserve tables.
+
+## Julia service
+
+```sh
+julia --project=capsules/julia capsules/julia/bin/rhodyn-service.jl 8000
+python3 capsules/shared/check_service.py /path/to/rhodyn-jcs-tools-resources-rc5
+```
+
+The service binds to loopback. It accepts tidy rows as JSON and uses the same analysis functions as the command line. The parity check sends archived and edge-case requests over HTTP and compares response fields and numerical results. Julia identifies each request with a digest of sorted-key JSON and identifies the Julia software version in job metadata. The digest scheme gives the same Julia job ID for the direct and generic routes with identical effective inputs. Python job IDs keep their original meaning.
+
+## Cell Tracking Challenge tracks
+
+```sh
+julia --project=capsules/julia capsules/julia/bin/rhodyn.jl ctc-to-trajectory features.csv --lineage man_track.txt --signal speed --output tracks.csv
+julia --project=capsules/julia capsules/julia/bin/rhodyn.jl ctc-lineage-to-trajectory man_track.txt --signal normalized_track_age --max-tracks 10
+```
+
+Features use the frame number as time, with speed in coordinate units per frame. The first speed value is zero by convention. Displacement uses the first position as the origin. A lineage interval gives all integer frames from start through end, inclusive. The duration signal counts those frames. Normalized age instead divides age by the number of frame intervals, with value zero on a singleton. The Lean grid proves inclusion, length, distinctness and the bounds on that age before float conversion.
+
+Feature conversion includes the sequence in the output identity. Use the lineage coverage check with a lineage file for its own sequence. A `man_track.txt` file has no sequence column, and the rc5 lineage-only path uses a caller-supplied replicate. These adapters retain track identities and frame coverage. Parent IDs remain available in the parsed lineage table.
+
+The TIFF reader handles unsigned, single-plane, uncompressed 8- and 16-bit pixel data with top-left orientation, and preserves integer labels in either byte order. It reads stored intensity values without transforming photometric interpretation. For track-labelled masks, the reported area is the number of pixels with that label, which may be the marker area. Tests compare both byte orders and multistrip layouts with Python and verify rejection of truncated and multipage files.
+
+## Statistical semantics
+
+The bootstrap draws as many groups as there are distinct labels and carries all observations from each draw, including repeated draws. The permutation test instead reduces every group to one arithmetic mean within its arm and rearranges those means. With unequal group sizes, the default statistics therefore weight observations and groups differently. Where a physical unit contributes to both arms, a paired design requires a different permutation procedure.
+
+Seeded runs reproduce within Julia with a fixed software environment. Julia and Python use different random streams and rearrangement algorithms. The tests compare the support of a small grouped design and check the add-one formula directly. The Monte Carlo minimum of 1/(B+1) depends on the draw count B. The minimum over all assignments depends on the experimental design.
+
+Julia uses Distributions.jl for the Student t calculation and the normal approximation. The tests compare both paths against archived Python values for one-sample and unequal-size Welch examples. Lean represents ordered intervals with exact integer endpoints. Its proofs do not establish numerical agreement for every input or validate a statistical design.
+
+## Simulation conventions
+
+Both stochastic routines record the first step crossing the horizon, as in rc5. Tau-leap evaluates channels sequentially against the latest state. The deterministic controller observes each row before updating, and reserve uses the updated Src state. Tests compare all fields and time points with the Python output. Stochastic comparisons replay supplied uniform draws on two small schedules. Seeds reproduce within the same Julia environment.
+
+The Julia direct method skips zero-rate channels, rejects nonfinite propensities and checks that the floating-point clock advances. It keeps the rc5 convention of clipping negative propensities to zero. At extreme Poisson rates Julia uses Distributions.jl, avoiding the underflow and loss of precision of the rc5 Knuth loop. Julia also requires a positive finite controller slope. These differences are outside the ordinary-rate replay contract.
+
+Lean theorems use exact time ticks, scaled reserve and integer state updates. They establish the stated clipping, time and conservation properties under their hypotheses. General stochastic nonnegativity depends on the network and method. The theorems make no inference about the biological controller.
+
+## Baseline and decision checks
+
+The numerical parity tests compare every exposed feature and all eleven decision calls on 540 public trajectories plus five edge cases. They also compare 20 cases covering threshold equality, uncertainty, equivalence and model ranking. The named feature-family proxies run their declared formulas in Julia. Package labels record the comparator family. The tests make no claim to run SciPy, catch22, tsfresh, sktime, ruptures, or hmmlearn, and the proxy metadata records that it did not call an external package.
+
+The Lean rules formalize branch precedence, abstention above the width limit, alignment of equal indicators, interval containment, selection beyond the margin for ordered intervals, and the inclusive BIC difference threshold. They reason about computed guards and exact values. Floating-point feature agreement is checked numerically against the frozen rc5 data.
+
+## Release and manuscript integration
+
+An eventual release asset can carry both capsule trees, toolchain versions, reference archive digest and verification instructions in a single ZIP on the existing v0.1.0 release. Identify the capsule commit separately from the scorer commit. The paper can retain its original analysis and figures, with one sentence under Data and resource availability linking to the verified capsule revision and identifying the exact mathematical scope of the Lean results. The capsule work should not change the estimates or turn finite fixture agreement into a claim of formal verification of Python or Julia.
