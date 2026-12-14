@@ -30,6 +30,26 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
           python3 capsules/shared/check_cli.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 --public-lineage case_studies/mlci_public_man_track_subset.txt
           python3 capsules/shared/check_service.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
+  julia-plots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Render Julia diagnostics headlessly
+        env:
+          JULIA_PKG_PRECOMPILE_AUTO: '0'
+        run: |
+          julia --startup-file=no -e '
+            using Pkg
+            capsule = abspath("capsules/julia")
+            mktempdir() do environment
+                Pkg.activate(environment)
+                Pkg.develop(path=capsule)
+                Pkg.add(name="CairoMakie", version="0.15")
+                include(joinpath(capsule, "test", "plots.jl"))
+            end'
   lean:
     runs-on: ubuntu-latest
     steps:

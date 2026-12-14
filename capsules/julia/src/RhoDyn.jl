@@ -37,34 +37,40 @@ end
 
 exact_binary_mean(values) = Float64(sum(Rational{BigInt}.(values)) / length(values))
 
+function residence_dwell(times::AbstractVector{T}, values, inside) where {T}
+    segments = NamedTuple{(:start, :end, :duration), Tuple{T,T,T}}[]
+    start = nothing
+    elapsed = T[]
+    occupied = T[]
+    for i in 1:(length(times)-1)
+        left, right = times[i], times[i+1]
+        dt = right - left
+        push!(elapsed, dt)
+        if inside(values[i])
+            push!(occupied, dt)
+            isnothing(start) && (start = left)
+        elseif !isnothing(start)
+            push!(segments, (; start, var"end"=left, duration=left-start))
+            start = nothing
+        end
+    end
+    if !isnothing(start)
+        endpoint = last(times)
+        push!(segments, (; start, var"end"=endpoint, duration=endpoint-start))
+    end
+    total_time, residence_time = sum(elapsed), sum(occupied)
+    return (; residence_time, total_time, segments)
+end
+
 function score_trace(records::AbstractVector{Observation}, window::ResidenceWindow)
     trace = sort(records; by=x -> x.time)
     reason = rejection(trace)
     isnothing(reason) || throw(ArgumentError(reason))
     key = identity_key(first(trace))
     all(x -> identity_key(x) == key, trace) || throw(ArgumentError("score_trace requires one condition-replicate-cell trajectory"))
-    segments = NamedTuple{(:start, :end, :duration), Tuple{Float64,Float64,Float64}}[]
-    start = nothing
-    elapsed = Float64[]
-    occupied = Float64[]
-    for i in 1:(length(trace)-1)
-        left, right = trace[i], trace[i+1]
-        dt = right.time - left.time
-        push!(elapsed, dt)
-        if left.signal in window
-            push!(occupied, dt)
-            isnothing(start) && (start = left.time)
-        elseif !isnothing(start)
-            push!(segments, (; start, var"end"=left.time, duration=left.time-start))
-            start = nothing
-        end
-    end
-    if !isnothing(start)
-        endpoint = last(trace).time
-        push!(segments, (; start, var"end"=endpoint, duration=endpoint-start))
-    end
-    total_time, residence_time = sum(elapsed), sum(occupied)
     values = getproperty.(trace, :signal)
+    (; residence_time, total_time, segments) =
+        residence_dwell(getproperty.(trace, :time), values, x -> x in window)
     # Python statistics.mean averages the exact binary fractions before rounding.
     mean_signal = exact_binary_mean(values)
     return (; condition=key[1], replicate=key[2], cell_id=key[3], n_points=length(trace),
@@ -158,6 +164,7 @@ function joint_exchange_bounds(duration::AbstractVector, reference::AbstractVect
     return (; minimum=size-maximum_overlap(a,b), maximum=maximum_overlap(a,complement))
 end
 
+include("exact.jl")
 include("sensitivity.jl")
 include("analysis.jl")
 include("uncertainty.jl")
@@ -169,5 +176,6 @@ include("ctc.jl")
 include("cli.jl")
 include("case_study.jl")
 include("service.jl")
+include("plots.jl")
 
 end

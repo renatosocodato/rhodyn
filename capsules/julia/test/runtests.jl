@@ -60,6 +60,16 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             places = cld(count, 4)
             a, b = RhoDyn.cutoff_sets(duration, places), RhoDyn.cutoff_sets(peak, places)
             excluded_a, excluded_b = .!(a.fixed .| a.tied), .!(b.fixed .| b.tied)
+            # Compare at the declared ranking precision without first casting the exact fraction to Float64.
+            groups, _ = RhoDyn.ordered_trajectory_groups(data)
+            scale = big(10)^6
+            exact_scores = [score_exact_trace(getproperty.(trace, :time), getproperty.(trace, :signal), lower, 1e12)
+                            for trace in (groups[(s.condition, s.replicate, s.cell_id)] for s in scores)]
+            exact_duration = [round(BigInt, s.residence_fraction * scale) for s in exact_scores]
+            @test exact_duration == round.(BigInt, duration .* scale)
+            @test [s.max_signal for s in exact_scores] == Rational{BigInt}.(peak)
+            @test joint_exchange_bounds(exact_duration, [s.max_signal for s in exact_scores], places) ==
+                joint_exchange_bounds(duration, peak, places)
             capacity = (a.slots, b.slots, sum(a.tied .& b.fixed), sum(a.fixed .& b.tied),
                         sum(a.tied .& b.tied), sum(a.tied .& excluded_b), sum(excluded_a .& b.tied),
                         sum(a.fixed .& b.fixed), sum(a.fixed .& excluded_b))
@@ -72,6 +82,42 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             end
         end
     end
+end
+
+@testset "Exact scoring and affine time scales" begin
+    ticks = exact_trace_ticks([1//10, -1//5, 0//1, 3//10], [2, 1, 1, 5], 1, 1)
+    @test ticks.ticks == [0, 2, 3, 5]
+    @test ticks.time_scale == 10
+    @test ticks.origin == -1//5
+    @test ticks.signals == [1, 1, 2, 5]
+
+    exact = score_exact_trace([1//10, -1//5, 0//1, 3//10], [2, 1, 1, 5], 1, 1)
+    @test exact.residence_fraction == 3//5
+    @test exact.segments == [(; start=-1//5, var"end"=1//10, duration=3//10)]
+    @test exact.max_signal == 5
+    @test isempty(score_exact_trace([0,1], [1,1], 2, 2).segments)
+
+    scaled = score_exact_trace([11//10, -1//10, 7//10, 19//10], [8, 5, 5, 17], 5, 5)
+    @test scaled.residence_fraction == exact.residence_fraction
+    @test scaled.residence_time == 4 * exact.residence_time
+    @test scaled.segments[1].duration == 4 * exact.segments[1].duration
+
+    # A finite Float64 example in which subtraction and the final rounding can each lose the distinction.
+    times = [0.0, 1.0, 2.0^54]
+    a = score_exact_trace(times, [0, 1, 1], 1, 1)
+    b = score_exact_trace(times, [1, 1, 1], 1, 1)
+    @test a.residence_fraction == (big(2)^54 - 1) // big(2)^54
+    @test a.residence_fraction < b.residence_fraction
+    @test joint_exchange_bounds([a.residence_fraction,b.residence_fraction], [1,2], 1) ==
+        (minimum=0, maximum=0)
+    @test Float64(a.residence_fraction) == Float64(b.residence_fraction) == 1.0
+    @test score_trace([Observation("c","r","i",x,y) for (x,y) in zip(times,[0,1,1])],
+        ResidenceWindow(1,1)).residence_fraction == 1.0
+
+    @test_throws ArgumentError exact_trace_ticks([0.0,Inf], [0,1], 0,1)
+    @test_throws ArgumentError exact_trace_ticks([0,0], [1,1], 0,1)
+    @test_throws ArgumentError exact_trace_ticks([0,1], [1], 0,1)
+    @test_throws ArgumentError exact_trace_ticks([0,1], [1,1], 2,1)
 end
 
 @testset "Sensitivity, reserve and paired endpoints" begin
