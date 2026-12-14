@@ -83,6 +83,18 @@ with tempfile.TemporaryDirectory() as work:
         (["sensitivity",trajectory,"--low-min",0,"--low-max",1,"--high-min",1,"--high-max",2], 0),
         (["export-markdown",paths["endpoint"]], 0),
     ]
+    case_root = temp / "local_case"
+    for folder in ("trajectory_tables", "model_outputs", "results"):
+        (case_root / folder).mkdir(parents=True, exist_ok=True)
+    (case_root / "trajectory_tables" / "sample.csv").write_text(inputs["trajectory"])
+    (case_root / "model_outputs" / "fit.csv").write_text(inputs["endpoint"])
+    (case_root / "results" / "invalid_coupling.csv").write_text("estimate,margin\n0,0.1\n")
+    (case_root / "results" / ".ignored-reserve.csv").write_text(inputs["reserve"])
+    commands.extend([
+        (["paper-case-study"], 0),
+        (["paper-case-study", "--data-root", case_root], 0),
+        (["paper-case-study", "--data-root", temp / "absent"], 0),
+    ])
     failed = temp / "failed.csv"
     failed.write_text("condition,cell_id,time,signal\nA,0001,-1,2\n")
     commands.append((["validate",failed],1))

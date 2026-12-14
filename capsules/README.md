@@ -53,6 +53,14 @@ The same input file can be used with the Python and Julia commands. The comparis
 
 The Julia reader uses CSV.jl for UTF-8 CSV and preserves numeric-looking IDs as strings. Parser recovery for malformed quoting and duplicate headers and the accepted syntax for unusual numeric tokens can differ from Python. Use unique headers and standard decimal or scientific notation. Reserve summaries retain the legacy condition and sample ID grouping. To keep reserve measurements from independent replicates separate, use distinct sample IDs or separate reserve tables.
 
+## Optional case-study discovery
+
+```sh
+julia --project=capsules/julia capsules/julia/bin/rhodyn.jl paper-case-study --data-root /path/to/local/tables
+```
+
+This command reports table roles, accepted row counts and schema issues in a local directory. Omit the directory to print the archived source metadata. To load tables programmatically, use `read_case_study_tables`, which returns only valid tables by role. These workflows use the same schema readers as the analytical commands and make no network requests.
+
 ## Julia service
 
 ```sh

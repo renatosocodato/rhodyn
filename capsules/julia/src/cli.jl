@@ -7,6 +7,7 @@ const COMMAND_OPTIONS = Dict(
     "export-markdown"=>("title",),
     "compare"=>("parameters",),
     "simulate"=>("duration","dt"),
+    "paper-case-study"=>("data-root",),
     "ctc-to-trajectory"=>("lineage","signal","condition","replicate","output"),
     "ctc-lineage-to-trajectory"=>("signal","condition","replicate","max-tracks","output"),
     "sensitivity"=>("low-min","low-max","high-min","high-max","steps","min-residence-fraction","signal-column"),
@@ -15,7 +16,7 @@ const CLI_HELP = """rhodyn.jl COMMAND [CSV] [--option VALUE]
 
 Commands: validate, score-residence, shortlist, decide-coupling,
           summarize-reserve, compare, simulate, sensitivity, export-markdown,
-          ctc-to-trajectory, ctc-lineage-to-trajectory
+          ctc-to-trajectory, ctc-lineage-to-trajectory, paper-case-study
 
 Examples:
   score-residence tracks.csv --low 0.7623 --high 1e12
@@ -50,7 +51,7 @@ function cli_arguments(command, args)
         end
         i += 1
     end
-    length(positional) == (command == "simulate" ? 0 : 1) ||
+    length(positional) == (command in ("simulate", "paper-case-study") ? 0 : 1) ||
         throw(ArgumentError("wrong number of input files"))
     return isempty(positional) ? "" : only(positional),options
 end
@@ -270,6 +271,13 @@ function run_cli(args=ARGS; output=stdout)
             result=ctc_cli(command,path,options)
             emit_json(output,result)
             return result.status=="pass" ? 0 : 1
+        end
+        if command=="paper-case-study"
+            root=get(options,"data-root","")
+            meta=paper_case_study_metadata()
+            payload=isempty(root) ? meta : (;meta...,local_data_root=inspect_case_study_root(root))
+            emit_json(output,payload)
+            return 0
         end
         if command=="simulate"
             rows=simulate_controller(;duration=cli_number(Float64,options,"duration",20.0),
