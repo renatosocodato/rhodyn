@@ -1,3 +1,47 @@
+export BackendServiceLimits
+
+Base.@kwdef struct BackendServiceLimits
+    max_rows::Union{Nothing,Int} = nothing
+    max_upload_bytes::Union{Nothing,Int} = nothing
+end
+
+struct ServiceLimitError <: Exception
+    message::String
+end
+Base.showerror(io::IO, err::ServiceLimitError) = print(io, err.message)
+
+limit_fields(::Nothing) = nothing
+limit_fields(limits::BackendServiceLimits) = (;limits.max_rows,limits.max_upload_bytes)
+
+function enforce_limit(count, cap, field, units)
+    isnothing(cap) || count <= cap || throw(ServiceLimitError("payload has $count $units, exceeding $field=$cap"))
+end
+
+function check_request_rows(rows, limits)
+    if !isnothing(limits)
+        enforce_limit(length(api_rows(rows)),limits.max_rows,"RHODYN_MAX_ROWS","rows")
+    end
+end
+
+function check_upload_size(request, limits)
+    if !isnothing(limits)
+        enforce_limit(length(request.body),limits.max_upload_bytes,"RHODYN_MAX_UPLOAD_BYTES","upload bytes")
+    end
+end
+
+function permitted(request, api_keys)
+    isempty(api_keys) && return true
+    supplied = HTTP.header(request,"X-RhoDyn-API-Key","")
+    if isempty(supplied)
+        header = HTTP.header(request,"Authorization","")
+        startswith(lowercase(header),"bearer ") || return false
+        supplied = strip(SubString(header,8))
+    end
+    return supplied in api_keys
+end
+
+limit_response(err) = json_response(413,(;status="fail",error=sprint(showerror,err)))
+
 export run_backend_operation, service_handler, serve_rhodyn
 
 const ANALYSIS_ROUTES = Dict(
@@ -206,30 +250,86 @@ end
 
 json_response(code,data)=HTTP.Response(code,["Content-Type"=>"application/json; charset=utf-8"],JSON3.write(data))
 
+function durable_response(request, path, store, limits)
+    method = request.method
+    submit = path in ("/jobs/submit", "/jobs/upload/submit")
+    target = match(r"^/jobs/([^/]+)(?:/(result|bundle))?$", path)
+    recognized = path in ("/jobs", "/jobs/summary", "/jobs/prune") || submit ||
+        (!isnothing(target) && path ∉ ("/jobs/run", "/jobs/bundle"))
+    recognized || return json_response(404,(;detail="Not Found"))
+    write_request = submit || path == "/jobs/prune"
+    method == (write_request ? "POST" : "GET") || return json_response(405,(;detail="Method Not Allowed"))
+    if isnothing(store)
+        return json_response(503,(;status="fail",error="durable job storage requires RHODYN_JOB_STORE_DIR"))
+    end
+    try
+        if submit
+            upload = path == "/jobs/upload/submit"
+            upload && check_upload_size(request,limits)
+            operation, rows, parameters = upload ? upload_inputs(request) : submitted_inputs(request,path,true)
+            check_request_rows(rows,limits)
+            stored = submit_job!(store,operation,rows;parameters)
+            return json_response(200,(;status="pass",stored_job=stored.metadata,result=stored.result))
+        elseif path == "/jobs"
+            return json_response(200,(;status="pass",jobs=list_jobs(store)))
+        elseif path == "/jobs/summary"
+            return json_response(200,(;status="pass",summary=storage_summary(store)))
+        elseif path == "/jobs/prune"
+            body = isempty(request.body) ? nothing : JSON3.read(request.body)
+            isnothing(body) || body isa AbstractDict || throw(ArgumentError("request body must be an object"))
+            dry_run = !isnothing(body) && api_bool(get(body,"dry_run",false))
+            return json_response(200,(;status="pass",prune=prune_jobs!(store;dry_run)))
+        end
+        id, subject = target.captures
+        if subject == "bundle"
+            return bundle_response(read_job_bundle(store,id))
+        end
+        if subject == "result"
+            return json_response(200,(;status="pass",result=job_result(store,id)))
+        end
+        return json_response(200,(;status="pass",stored_job=job_metadata(store,id)))
+    catch err
+        err isa ServiceLimitError && return limit_response(err)
+        if service_input_error(err) || err isa KeyError
+            return json_response(write_request ? 400 : 404,(;status="fail",error=sprint(showerror,err)))
+        end
+        rethrow()
+    end
+end
+
+service_input_error(err) = err isa Union{ArgumentError,SystemError,CSV.Error,InexactError,OverflowError}
+
 """HTTP handler for the local analysis API. Uses the same analysis functions as the CLI."""
-function service_handler(request)
+function service_handler(request; store=nothing, limits=nothing, api_keys=())
     path=first(split(request.target,'?';limit=2))
     if request.method=="GET" && path=="/health"
         return json_response(200,(;status="pass",software_version=string(Base.pkgversion(@__MODULE__)),
-            durable_job_storage=false,retention_policy=nothing,service_limits=nothing,authentication_required=false))
+            durable_job_storage=!isnothing(store),retention_policy=isnothing(store) ? nothing : policy_fields(store.retention_policy),
+            service_limits=limit_fields(limits),authentication_required=!isempty(api_keys)))
     elseif request.method=="GET" && path=="/schemas"
         return json_response(200,(;status="pass",schemas=schema_specs()))
+    end
+    if !permitted(request,api_keys)
+        return HTTP.Response(401,["Content-Type"=>"application/json; charset=utf-8","WWW-Authenticate"=>"Bearer"],
+            JSON3.write((;detail="valid RhoDyn API key required")))
     end
     upload = path in ("/jobs/upload/run", "/jobs/upload/bundle")
     bundle = path in ("/jobs/bundle", "/jobs/upload/bundle")
     generic = path == "/jobs/run" || bundle
-    (upload || generic || haskey(ANALYSIS_ROUTES,path)) || return json_response(404,(;detail="Not Found"))
+    (upload || generic || haskey(ANALYSIS_ROUTES,path)) || return durable_response(request,path,store,limits)
     request.method=="POST" || return json_response(405,(;detail="Method Not Allowed"))
     bad_request = upload || bundle
     try
+        upload && check_upload_size(request,limits)
         operation, rows, parameters = upload ? upload_inputs(request) : submitted_inputs(request, path, generic)
+        check_request_rows(rows,limits)
         bad_request = bundle
         bundle && return bundle_response(build_analysis_bundle(operation,rows;parameters))
         result=run_backend_operation(operation,rows;parameters)
         return json_response(200,result)
     catch err
-        if err isa ArgumentError || err isa SystemError || err isa CSV.Error ||
-           err isa InexactError || err isa OverflowError
+        err isa ServiceLimitError && return limit_response(err)
+        if service_input_error(err)
             # The Python synchronous analysis endpoints encode domain errors in JSON.
             return json_response(bad_request ? 400 : 200,(;status="fail",error=sprint(showerror,err)))
         end
@@ -237,4 +337,26 @@ function service_handler(request)
     end
 end
 
-serve_rhodyn(port::Integer=8000)=HTTP.serve(service_handler,"127.0.0.1",port)
+optional_env(::Type{T}, field) where T = isempty(get(ENV,field,"")) ? nothing : parse(T,ENV[field])
+
+function environment_job_store()
+    root = get(ENV,"RHODYN_JOB_STORE_DIR","")
+    isempty(root) && return nothing
+    policy = JobRetentionPolicy(;
+        max_jobs=optional_env(Int,"RHODYN_JOB_RETENTION_MAX_JOBS"),
+        max_bytes=optional_env(Int,"RHODYN_JOB_RETENTION_MAX_BYTES"),
+        max_age_seconds=optional_env(Float64,"RHODYN_JOB_RETENTION_MAX_AGE_SECONDS"))
+    return FileJobStore(root;retention_policy=retention_enabled(policy) ? policy : nothing)
+end
+
+function environment_service_limits()
+    limits = BackendServiceLimits(;max_rows=optional_env(Int,"RHODYN_MAX_ROWS"),
+        max_upload_bytes=optional_env(Int,"RHODYN_MAX_UPLOAD_BYTES"))
+    return all(isnothing,values(limit_fields(limits))) ? nothing : limits
+end
+
+environment_api_keys() = filter(!isempty,strip.(split(get(ENV,"RHODYN_API_KEYS",""),',')))
+
+serve_rhodyn(port::Integer=8000;store=environment_job_store(),
+             limits=environment_service_limits(),api_keys=environment_api_keys()) =
+    HTTP.serve(request -> service_handler(request;store,limits,api_keys),"127.0.0.1",port)
