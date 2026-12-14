@@ -203,6 +203,60 @@ function ctc_cli(command,path,options)
     return (;status="pass",provenance...,trajectory_rows=length(records),signal,condition,replicate,output,rows)
 end
 
+function analysis_parameters(command,options)
+    if command=="score-residence"
+        return (;low=cli_number(Float64,options,"low"),high=cli_number(Float64,options,"high"),
+                signal_column=get(options,"signal-column","signal"))
+    elseif command=="compare"
+        return (;parameter_count=cli_number(Int,options,"parameters",1))
+    elseif command=="decide-coupling"
+        return (;rope_threshold=cli_number(Float64,options,"rope-threshold",0.95))
+    elseif command=="summarize-reserve"
+        return (;floor=cli_number(Float64,options,"floor"),ceiling=cli_number(Float64,options,"ceiling"),
+                baseline_points=cli_number(Int,options,"baseline-points",3),
+                normalize=get(options,"normalize","true")=="true")
+    end
+    throw(ArgumentError("unsupported analysis command $command"))
+end
+
+function analysis_payload(command,records,path,parameters)
+    status="pass"
+    return if command=="score-residence"
+        window=ResidenceWindow(parameters.low,parameters.high)
+        summaries,excluded=score_records(records,window)
+        typed_results=[residence_payload(s,path,window,parameters.signal_column) for s in summaries]
+        base=(;status,window=(;window.low,window.high),summaries,typed_results)
+        isempty(excluded) ? base : (;base...,excluded_trajectories=excluded)
+    elseif command=="compare"
+        parameter_count=parameters.parameter_count
+        fits=rank_model_fits(records;parameter_count)
+        typed_result=(;fits,best_model=isempty(fits) ? "" : first(fits).model,ranking_metric="bic",
+                       provenance=provenance("endpoint",path,(;parameter_count)),value_kind="model_comparison")
+        (;status,fits,typed_result)
+    elseif command=="decide-coupling"
+        threshold=parameters.rope_threshold
+        decisions=[equivalence_from_interval(x.estimate,x.ci_low,x.ci_high,x.margin;
+                   rope_mass=x.rope_mass,rope_threshold=threshold) for x in records]
+        data=[(;x.contrast,x.estimate,x.ci_low,x.ci_high,x.margin,x.rope_mass) for x in records]
+        meta=provenance("coupling",path,(;rope_threshold=threshold))
+        typed_results=[(;r.contrast,group=group_metadata(),d...,decision_rule="interval_inside_margin_and_rope",
+            provenance=meta,se=nothing,df=nothing,p_lower=nothing,p_upper=nothing,p_tost=nothing,
+            alpha=nothing,method="",n=nothing,n_a=nothing,n_b=nothing,value_kind="decision_rule")
+            for (r,d) in zip(records,decisions)]
+        decision_table=[Base.structdiff(d,(;passes=nothing)) for d in decisions]
+        (;status,records=data,decisions=decision_table,typed_results)
+    elseif command=="summarize-reserve"
+        (;floor,ceiling,baseline_points,normalize)=parameters
+        summaries=reserve_summaries(records;low=floor,high=ceiling,baseline_points,normalize)
+        meta=provenance("reserve",path,(;floor,ceiling,baseline_points,normalize))
+        typed_results=[(;group=group_metadata(;s.condition,s.sample_id,s.replicate),s.reserve,s.peak_response,
+                        s.n_points,provenance=meta,value_kind="derived_summary") for s in summaries]
+        (;status,summaries,typed_results)
+    else
+        throw(ArgumentError("unsupported analysis command $command"))
+    end
+end
+
 function run_cli(args=ARGS; output=stdout)
     if isempty(args) || first(args) in ("--help","-h") || "--help" in args[2:end]
         println(output,CLI_HELP)
@@ -239,48 +293,17 @@ function run_cli(args=ARGS; output=stdout)
             emit_json(output,(;status,issues=validation_rows(issues)))
             return 1
         end
-        result=if command in ("score-residence","shortlist")
+        result=if command=="shortlist"
             window=ResidenceWindow(cli_number(Float64,options,"low"),cli_number(Float64,options,"high"))
             summaries,excluded=score_records(records,window)
-            if command=="shortlist"
-                size=cli_number(Int,options,"size",cld(length(summaries),4))
-                digits=haskey(options,"digits") ? cli_number(Int,options,"digits") : nothing
-                write_shortlist(cli_option(options,"out"),summaries,excluded,window,size,digits)
-                return 0
-            end
-            typed_results=[residence_payload(s,path,window,get(options,"signal-column","signal")) for s in summaries]
-            base=(;status,window=(;window.low,window.high),summaries,typed_results)
-            isempty(excluded) ? base : (;base...,excluded_trajectories=excluded)
-        elseif command=="compare"
-            parameter_count=cli_number(Int,options,"parameters",1)
-            fits=rank_model_fits(records;parameter_count)
-            typed_result=(;fits,best_model=isempty(fits) ? "" : first(fits).model,ranking_metric="bic",
-                           provenance=provenance("endpoint",path,(;parameter_count)),value_kind="model_comparison")
-            (;status,fits,typed_result)
-        elseif command=="decide-coupling"
-            threshold=cli_number(Float64,options,"rope-threshold",0.95)
-            decisions=[equivalence_from_interval(x.estimate,x.ci_low,x.ci_high,x.margin;
-                       rope_mass=x.rope_mass,rope_threshold=threshold) for x in records]
-            data=[(;x.contrast,x.estimate,x.ci_low,x.ci_high,x.margin,x.rope_mass) for x in records]
-            meta=provenance("coupling",path,(;rope_threshold=threshold))
-            typed_results=[(;r.contrast,group=group_metadata(),d...,decision_rule="interval_inside_margin_and_rope",
-                provenance=meta,se=nothing,df=nothing,p_lower=nothing,p_upper=nothing,p_tost=nothing,
-                alpha=nothing,method="",n=nothing,n_a=nothing,n_b=nothing,value_kind="decision_rule")
-                for (r,d) in zip(records,decisions)]
-            decision_table=[Base.structdiff(d,(;passes=nothing)) for d in decisions]
-            (;status,records=data,decisions=decision_table,typed_results)
-        elseif command=="summarize-reserve"
-            floor=cli_number(Float64,options,"floor")
-            ceiling=cli_number(Float64,options,"ceiling")
-            baseline_points=cli_number(Int,options,"baseline-points",3)
-            normalize=get(options,"normalize","true")=="true"
-            summaries=reserve_summaries(records;low=floor,high=ceiling,baseline_points,normalize)
-            meta=provenance("reserve",path,(;floor,ceiling,baseline_points,normalize))
-            typed_results=[(;group=group_metadata(;s.condition,s.sample_id,s.replicate),s.reserve,s.peak_response,
-                            s.n_points,provenance=meta,value_kind="derived_summary") for s in summaries]
-            (;status,summaries,typed_results)
-        else
+            size=cli_number(Int,options,"size",cld(length(summaries),4))
+            digits=haskey(options,"digits") ? cli_number(Int,options,"digits") : nothing
+            write_shortlist(cli_option(options,"out"),summaries,excluded,window,size,digits)
+            return 0
+        elseif command=="sensitivity"
             sensitivity_results(records,options,path)
+        else
+            analysis_payload(command,records,path,analysis_parameters(command,options))
         end
         emit_json(output,result)
         return 0

@@ -1,6 +1,6 @@
 module RhoDyn
 
-import CSV, JSON3
+import CSV, HTTP, JSON3, SHA
 
 using Distributions: TDist, Normal, Poisson, cdf, quantile
 using Random: default_rng, MersenneTwister, shuffle
@@ -167,5 +167,6 @@ include("method_decisions.jl")
 include("io.jl")
 include("ctc.jl")
 include("cli.jl")
+include("service.jl")
 
 end
