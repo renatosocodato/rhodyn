@@ -1,0 +1,3 @@
+[deps]
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+RhoDyn = "c833bcbd-6a21-4e16-bc85-c297db2c9b9e"

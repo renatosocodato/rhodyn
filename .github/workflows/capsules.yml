@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
-          version: '1.10'
+          version: '1.10.14'
       - name: Fetch and verify the frozen reference
         run: |
           curl --retry 3 -fLsS https://zenodo.org/records/25085786/files/20261210_rhodyn_rc5_reproduction_archive_aligned.zip -o /tmp/rc5.zip
@@ -32,6 +32,7 @@ jobs:
           python3 capsules/shared/check_service.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
           python3 capsules/shared/check_bundles.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
           julia --startup-file=no --project=capsules/julia capsules/julia/test/storage.jl
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/library.jl
           python3 capsules/shared/check_retention.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
   julia-plots:
     runs-on: ubuntu-latest
@@ -39,20 +40,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
-          version: '1.10'
+          version: '1.10.14'
       - name: Render Julia diagnostics headlessly
-        env:
-          JULIA_PKG_PRECOMPILE_AUTO: '0'
         run: |
-          julia --startup-file=no -e '
-            using Pkg
-            capsule = abspath("capsules/julia")
-            mktempdir() do environment
-                Pkg.activate(environment)
-                Pkg.develop(path=capsule)
-                Pkg.add(name="CairoMakie", version="0.15")
-                include(joinpath(capsule, "test", "plots.jl"))
-            end'
+          julia --startup-file=no --project=capsules/julia/diagnostics -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --project=capsules/julia/diagnostics capsules/julia/test/plots.jl
   lean:
     runs-on: ubuntu-latest
     steps:

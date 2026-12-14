@@ -120,14 +120,6 @@ end
 provenance(kind,path,parameters) =
     (; schema_kind=kind,parameters,software_version=string(Base.pkgversion(@__MODULE__)),source=path)
 
-function residence_payload(summary,source,window,signal_column)
-    group=group_metadata(;summary.condition,summary.cell_id,summary.replicate)
-    meta=provenance("trajectory",source,(; window.low,window.high,signal_column))
-    return (;group,summary.n_points,summary.residence_fraction,summary.residence_time,
-            summary.total_time,summary.mean_signal,summary.max_signal,summary.min_signal,
-            segment_count=length(summary.segments),summary.segments,provenance=meta,value_kind="derived_summary")
-end
-
 function markdown_summary(path,title)
     table=CSV.File(path;types=String,delim=',',ntasks=1)
     isempty(table) && return "# $title\n\nNo rows.\n"
@@ -161,17 +153,8 @@ function sensitivity_results(records,options,path)
         high_max=cli_number(Float64,options,"high-max"),steps=cli_number(Int,options,"steps",5))
     windows=residence_window_grid(;parameters...)
     fraction=cli_number(Float64,options,"min-residence-fraction",0.0)
-    groups, keys_in_order=ordered_trajectory_groups(records)
-    curves=NamedTuple[]
-    for key in keys_in_order
-        rows=sort!(groups[key];by=r -> r.time)
-        isnothing(rejection(rows)) || continue
-        estimate=window_sensitivity(rows,windows;min_residence_fraction=fraction)
-        group=group_metadata(;condition=key[1],replicate=key[2],cell_id=key[3])
-        meta=provenance("trajectory",path,(;min_residence_fraction=fraction,parameters...,
-                         signal_column=get(options,"signal-column","signal")))
-        push!(curves,(;group,estimate...,provenance=meta,value_kind="sensitivity_curve"))
-    end
+    curves=score_records_window_sensitivity(records,windows;min_residence_fraction=fraction,
+        parameters=(;parameters...,signal_column=get(options,"signal-column","signal")),source=path)
     return (;status="pass",window_count=length(windows),min_residence_fraction=fraction,curves)
 end
 
@@ -225,25 +208,21 @@ function analysis_payload(command,records,path,parameters)
     return if command=="score-residence"
         window=ResidenceWindow(parameters.low,parameters.high)
         summaries,excluded=score_records(records,window)
-        typed_results=[residence_payload(s,path,window,parameters.signal_column) for s in summaries]
+        typed_results=[residence_result_from_summary(s;source=path,parameters) for s in summaries]
         base=(;status,window=(;window.low,window.high),summaries,typed_results)
         isempty(excluded) ? base : (;base...,excluded_trajectories=excluded)
     elseif command=="compare"
         parameter_count=parameters.parameter_count
         fits=rank_model_fits(records;parameter_count)
-        typed_result=(;fits,best_model=isempty(fits) ? "" : first(fits).model,ranking_metric="bic",
-                       provenance=provenance("endpoint",path,(;parameter_count)),value_kind="model_comparison")
+        typed_result=model_comparison_result_from_fits(fits;source=path,parameters=(;parameter_count))
         (;status,fits,typed_result)
     elseif command=="decide-coupling"
         threshold=parameters.rope_threshold
         decisions=[equivalence_from_interval(x.estimate,x.ci_low,x.ci_high,x.margin;
                    rope_mass=x.rope_mass,rope_threshold=threshold) for x in records]
         data=[(;x.contrast,x.estimate,x.ci_low,x.ci_high,x.margin,x.rope_mass) for x in records]
-        meta=provenance("coupling",path,(;rope_threshold=threshold))
-        typed_results=[(;r.contrast,group=group_metadata(),d...,decision_rule="interval_inside_margin_and_rope",
-            provenance=meta,se=nothing,df=nothing,p_lower=nothing,p_upper=nothing,p_tost=nothing,
-            alpha=nothing,method="",n=nothing,n_a=nothing,n_b=nothing,value_kind="decision_rule")
-            for (r,d) in zip(records,decisions)]
+        typed_results=[coupling_result_from_decision(r.contrast,d;source=path,
+            parameters=(;rope_threshold=threshold)) for (r,d) in zip(records,decisions)]
         decision_table=[Base.structdiff(d,(;passes=nothing)) for d in decisions]
         (;status,records=data,decisions=decision_table,typed_results)
     elseif command=="summarize-reserve"
