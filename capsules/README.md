@@ -14,7 +14,7 @@ The capsules install separately. Only the parity job runs Python. The Julia pack
 
 1. Extract the frozen source archive inside the [December reproduction package](https://doi.org/10.5281/zenodo.25123507).
 2. Generate fixtures into a new directory. The exporter reads the included HeLa and DRG trace tables and the archived Python scorer. Files use tab-separated scalar fields and an ordered segment field.
-3. Run the package tests and Lean build from the repository root.
+3. Run the package tests and Lean build from the repository root with [Julia 1.10.14](https://julialang.org/downloads/oldreleases/) and the Lean version in `lean/lean-toolchain`. The two Julia manifests pin the core dependencies and optional diagnostic environment separately.
 
 ```sh
 python3 capsules/shared/export_rc5.py /path/to/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-fixtures
@@ -69,7 +69,7 @@ Use rationals for exact decimal inputs. Passing finite floats preserves their st
 
 ## Optional diagnostic plots
 
-Install `RhoDyn` and `CairoMakie` 0.15 in the same Julia environment and load both. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
+Use the locked environment in `capsules/julia/diagnostics` to load RhoDyn and CairoMakie together. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
 
 ```julia
 using RhoDyn, CairoMakie
@@ -77,7 +77,12 @@ figure, axis = plot_residence_trace(records, ResidenceWindow(0.7, 1e12))
 CairoMakie.save("trace-diagnostic.svg", figure)
 ```
 
-The optional rendering check is `include("capsules/julia/test/plots.jl")` from the repository root with both packages loaded.
+From the repository root, render the diagnostic tests with the pinned environment.
+
+```sh
+julia --project=capsules/julia/diagnostics -e 'using Pkg; Pkg.instantiate()'
+julia --project=capsules/julia/diagnostics capsules/julia/test/plots.jl
+```
 
 ## Optional case-study discovery
 
