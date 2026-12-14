@@ -175,6 +175,35 @@ function submitted_parameters(payload,operation,generic)
     return parameters
 end
 
+function uploaded_csv_rows(body)
+    text = String(copy(body))
+    isvalid(text) || throw(ArgumentError("CSV upload must be UTF-8"))
+    text = replace(text, r"^\ufeff" => ""; count=1)
+    isempty(strip(text)) && throw(ArgumentError("CSV upload is empty"))
+    table = CSV.File(IOBuffer(text); types=String, delim=',', ntasks=1)
+    columns = propertynames(table)
+    isempty(columns) && throw(ArgumentError("CSV upload must include a header row"))
+    raw = [NamedTuple{Tuple(columns)}(Tuple(field_text(row,k) for k in columns))
+           for row in table]
+    return JSON3.read(JSON3.write(raw))
+end
+
+function upload_inputs(request)
+    query = HTTP.queryparams(HTTP.URI(request.target))
+    operation = get(query, "operation", "")
+    text = get(query, "parameters_json", "")
+    parameters = isempty(text) ? Dict{String,Any}() : JSON3.read(text)
+    parameters isa AbstractDict || throw(ArgumentError("parameters_json must decode to a JSON object"))
+    return operation, uploaded_csv_rows(request.body), parameters
+end
+
+function submitted_inputs(request, path, generic)
+    payload = JSON3.read(request.body)
+    payload isa AbstractDict || throw(ArgumentError("request body must be an object"))
+    operation = generic ? string(get(payload, "operation", "")) : ANALYSIS_ROUTES[path]
+    return operation, get(payload, "rows", nothing), submitted_parameters(payload, operation, generic)
+end
+
 json_response(code,data)=HTTP.Response(code,["Content-Type"=>"application/json; charset=utf-8"],JSON3.write(data))
 
 """HTTP handler for the local analysis API. Uses the same analysis functions as the CLI."""
@@ -186,21 +215,23 @@ function service_handler(request)
     elseif request.method=="GET" && path=="/schemas"
         return json_response(200,(;status="pass",schemas=schema_specs()))
     end
-    generic=path=="/jobs/run"
-    (generic || haskey(ANALYSIS_ROUTES,path)) || return json_response(404,(;detail="Not Found"))
+    upload = path in ("/jobs/upload/run", "/jobs/upload/bundle")
+    bundle = path in ("/jobs/bundle", "/jobs/upload/bundle")
+    generic = path == "/jobs/run" || bundle
+    (upload || generic || haskey(ANALYSIS_ROUTES,path)) || return json_response(404,(;detail="Not Found"))
     request.method=="POST" || return json_response(405,(;detail="Method Not Allowed"))
+    bad_request = upload || bundle
     try
-        payload=JSON3.read(request.body)
-        payload isa AbstractDict || throw(ArgumentError("request body must be an object"))
-        operation=generic ? string(get(payload,"operation","")) : ANALYSIS_ROUTES[path]
-        parameters=submitted_parameters(payload,operation,generic)
-        result=run_backend_operation(operation,get(payload,"rows",nothing);parameters)
+        operation, rows, parameters = upload ? upload_inputs(request) : submitted_inputs(request, path, generic)
+        bad_request = bundle
+        bundle && return bundle_response(build_analysis_bundle(operation,rows;parameters))
+        result=run_backend_operation(operation,rows;parameters)
         return json_response(200,result)
     catch err
         if err isa ArgumentError || err isa SystemError || err isa CSV.Error ||
            err isa InexactError || err isa OverflowError
             # The Python synchronous analysis endpoints encode domain errors in JSON.
-            return json_response(200,(;status="fail",error=sprint(showerror,err)))
+            return json_response(bad_request ? 400 : 200,(;status="fail",error=sprint(showerror,err)))
         end
         rethrow()
     end
