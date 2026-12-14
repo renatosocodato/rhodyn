@@ -98,6 +98,91 @@ theorem dwell_positive (p : Int → Bool) (xs : List Interval) (carry : Nat)
         · exact ih 0 inside
     · exact ih (carry + i.duration) (by simpa [dwell, h] using member)
 
+/-- A rejected interval separates two lists without altering either side's dwells. -/
+theorem dwell_separator (p : Int → Bool) (pre post : List Interval) (separator : Interval)
+    (out : p separator.signal = false) (carry : Nat) :
+    dwell p carry (pre ++ separator :: post) = dwell p carry pre ++ dwell p 0 post := by
+  induction pre generalizing carry with
+  | nil => by_cases h : carry = 0 <;> simp [dwell, h, out]
+  | cons i rest ih =>
+    cases h : p i.signal
+    · by_cases hc : carry = 0 <;> simp [dwell, h, hc, ih]
+    · simp [dwell, h, ih]
+
+/-- Accepted intervals increase the accumulator by their total duration. -/
+theorem dwell_accept_prefix (p : Int → Bool) (run post : List Interval) (carry : Nat)
+    (inside : ∀ i ∈ run, p i.signal = true) :
+    dwell p carry (run ++ post) = dwell p (carry + totalTime run) post := by
+  induction run generalizing carry with
+  | nil => simp [totalTime, residence]
+  | cons i rest ih =>
+    have head := inside i (by simp)
+    have tail : ∀ j ∈ rest, p j.signal = true := fun j hj => inside j (by simp [hj])
+    simp [dwell, head, ih _ tail, totalTime, residence, Nat.add_assoc]
+
+/-- A nonempty accepted block of positive intervals emits one dwell. -/
+theorem dwell_accepted_block (p : Int → Bool) (run : List Interval)
+    (nonempty : run ≠ []) (inside : ∀ i ∈ run, p i.signal = true)
+    (positive : ∀ i ∈ run, 0 < i.duration) :
+    dwell p 0 run = [totalTime run] := by
+  have ticks : 0 < totalTime run := by
+    cases run with
+    | nil => contradiction
+    | cons i rest =>
+      have h := positive i (by simp)
+      simp [totalTime, residence]
+      omega
+  have merge := dwell_accept_prefix p run [] 0 inside
+  simpa [dwell, Nat.ne_of_gt ticks] using merge
+
+/-- An accepted block between rejected neighbours contributes exactly one maximal dwell.
+    At a recording boundary, omit that side's separator and use the accepted-block lemma. -/
+theorem dwell_maximal_block (p : Int → Bool) (pre run post : List Interval)
+    (left right : Interval) (leftOut : p left.signal = false) (rightOut : p right.signal = false)
+    (nonempty : run ≠ []) (inside : ∀ i ∈ run, p i.signal = true)
+    (positive : ∀ i ∈ run, 0 < i.duration) :
+    dwell p 0 (pre ++ left :: (run ++ right :: post)) =
+      dwell p 0 pre ++ [totalTime run] ++ dwell p 0 post := by
+  rw [dwell_separator p pre _ left leftOut, dwell_separator p run post right rightOut,
+      dwell_accepted_block p run nonempty inside positive, List.append_assoc]
+
+/-- Each emitted dwell is positive and bounded by the residence and observation times. -/
+theorem dwell_duration_bounds (p : Int → Bool) (xs : List Interval) (d : Nat)
+    (member : d ∈ dwell p 0 xs) : 0 < d ∧ d ≤ residence p xs ∧ d ≤ totalTime xs := by
+  have leSum (ds : List Nat) (h : d ∈ ds) : d ≤ ds.sum := by
+    induction ds with
+    | nil => simp at h
+    | cons x rest ih =>
+      simp only [List.mem_cons] at h
+      rcases h with rfl | tail
+      · simp
+      · have bound := ih tail
+        simp only [List.sum_cons]
+        omega
+  have bound := leSum _ member
+  rw [dwell_additivity] at bound
+  exact ⟨dwell_positive p xs 0 d member, bound, Nat.le_trans bound (residence_le_total p xs)⟩
+
+/-- On ordered exact timestamps, adjacent interval durations telescope to the last sample. -/
+theorem intervals_telescope (first : Nat × Int) (rest : List (Nat × Int))
+    (ordered : (first :: rest).Pairwise (fun a b => a.1 ≤ b.1)) :
+    first.1 + totalTime (intervals (first :: rest)) = ((first :: rest).getLastD first).1 := by
+  induction rest generalizing first with
+  | nil => simp [intervals, totalTime, residence]
+  | cons next tail ih =>
+    have step := (List.pairwise_cons.mp ordered).1 next (by simp)
+    have sorted := (List.pairwise_cons.mp ordered).2
+    have remaining := ih next sorted
+    rcases first with ⟨t, x⟩
+    rcases next with ⟨u, y⟩
+    simp only [intervals, totalTime, residence, if_true, List.getLastD_cons]
+    simp only [totalTime, List.getLastD_cons] at remaining
+    omega
+
+#print axioms intervals_telescope
+#print axioms dwell_duration_bounds
+#print axioms dwell_maximal_block
+
 #print axioms dwell_positive
 #print axioms terminal_sample
 #print axioms dwell_additivity
