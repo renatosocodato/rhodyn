@@ -179,6 +179,7 @@ include("cli.jl")
 include("case_study.jl")
 include("service.jl")
 include("bundles.jl")
+include("job_store.jl")
 include("plots.jl")
 
 end

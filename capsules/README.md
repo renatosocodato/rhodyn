@@ -34,7 +34,7 @@ Local Julia verification covered 180 HeLa ERK cells and 360 DRG calcium episodes
 | Shortlists and paired outcomes | Deterministic reference, exact count bounds, joint tie bounds and endpoint extrema implemented. Checked joint and endpoint bounds by enumerating every admissible list for all pairs of four-element ternary score vectors at every list size. | Proved the admissible overlap interval, constructive realization by sublists of the disjoint cutoff groups, and the discordance bounds for selections of equal size on a shared roster. Proved the joint-cutoff greedy optimum and complement extrema in the exact cutoff table, with explicit witnesses for identities in the shared tied class. Proved that sorting and taking either end gives attainable minimal and maximal sums for integer endpoints, including negative values and duplicates. |
 | Window sensitivity and reserve | Grid, single-trace sweep and two scalar reserve helpers implemented. Extend cohort and output parity. | Prove clipping and invariance properties under explicit baseline and scale hypotheses. |
 | Coupling, simulations and models | Implemented interval equivalence, ROPE mass and summaries, Pearson correlation, first observed threshold passage, and weighted endpoint model ranking. Implemented one-sample and Welch TOST, grouped percentile bootstrap and permutation tests. Implemented the direct stochastic method, sequential tau-leap and the deterministic controller. Ported the Cell Tracking Challenge feature, lineage and uncompressed TIFF adapters. Ported the eleven deterministic baseline comparators and the trajectory, coupling, reserve and architecture decision rules. The five Python diagnostics also have native Julia versions through an optional CairoMakie extension. Optional benchmark runners remain outside the capsule. | Proved grouped resample length, split sizes and multiset conservation for permutations, the bounds and monotonicity of the add-one simulated tail count, and ordered interval containment. Also proved exact scaled clipping, conservation for a balanced two-component reaction, and fixed-step time bounds. Coverage, exchangeability and model adequacy depend on the experimental design. |
-| I/O and application | The local JSON service exposes the six analytical operations, the synchronous job route and deterministic analysis ZIP export. Both synchronous routes accept raw UTF-8 CSV uploads. Persistent jobs remain outside the Julia service. | Proved round trips for the six operation names and rejection independent of the analysis callback when schema issues are present. The bundle manifest proof gives coverage and uniqueness for the declared member paths. HTTP, JSON, ZIP serialization and checksums are executable checks. |
+| I/O and application | The local JSON service exposes the six analytical operations, the synchronous job route and deterministic analysis ZIP export. Both synchronous routes accept raw UTF-8 CSV uploads. The optional local store supports submission, retrieval and oldest-first retention. | Proved round trips for the six operation names and rejection independent of the analysis callback when schema issues are present. The bundle manifest proof gives coverage and uniqueness for the declared member paths. The retention proof gives a prefix/suffix partition and bounds for the abstract plan. HTTP, JSON, ZIP serialization, checksums and restart behavior are executable checks. |
 
 The exact Lean model uses nonnegative time ticks and signed integer signals. Lean proves how positive affine scales change intervals and dwell durations while preserving the exact window test and order of residence fractions. Julia exposes an exact-input interface and tests it on the frozen trajectories. The proof covers exact arithmetic. General agreement with the legacy Float64 path would require a separate rounding analysis. The theorem reports list standard Lean principles. No project-specific axioms have been added.
 
@@ -97,6 +97,19 @@ Send the same generic request to `POST /jobs/bundle` to receive a ZIP with submi
 ```sh
 python3 capsules/shared/check_bundles.py /path/to/rhodyn-jcs-tools-resources-rc5
 ```
+
+### Persistent local jobs
+
+```sh
+RHODYN_JOB_STORE_DIR=/path/to/local/job-store \
+  julia --project=capsules/julia capsules/julia/bin/rhodyn-service.jl 8000
+```
+
+With a store configured, submit JSON to `/jobs/submit` or raw CSV to `/jobs/upload/submit`. Use `/jobs`, `/jobs/summary` and `/jobs/{id}` for metadata. Append `/result` or `/bundle` to retrieve the stored bytes with integrity checks. Repeating an identical submission checks the stored ZIP and retains its original timestamp.
+
+Configure `RHODYN_JOB_RETENTION_MAX_AGE_SECONDS`, `RHODYN_JOB_RETENTION_MAX_JOBS` or `RHODYN_JOB_RETENTION_MAX_BYTES` for optional expiry and oldest-first retention. The byte limit counts ZIP bytes. Send `{"dry_run":true}` to `POST /jobs/prune` to preview removals. Each store belongs to one service instance. Julia and Python use different job identifiers and should use separate store roots.
+
+The server binds to loopback. It accepts optional comma-separated keys in `RHODYN_API_KEYS`. When set, submit a key in `X-RhoDyn-API-Key` or as a Bearer token. `RHODYN_MAX_ROWS` and `RHODYN_MAX_UPLOAD_BYTES` cap the rows and accepted CSV payload size. These checks occur before analysis.
 
 ## Cell Tracking Challenge tracks
 
