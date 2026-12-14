@@ -209,3 +209,54 @@ end
         end
     end
 end
+
+@testset "CTC tracks and TIFF masks" begin
+    @test ctc_track_cell_id(" 03 ";sequence=" 00 ") == "sequence_00_track_03"
+    @test ctc_sequence_replicate("r";sequence="00") == "r_sequence_00"
+    track = [CtcFeatureRecord("1",4,3.,4.,5.,nothing,"00"),
+             CtcFeatureRecord("1",2,0.,0.,5.,3.,"00"),
+             CtcFeatureRecord("1",3,2.,3.,5.,4.,"01")]
+    converted = ctc_features_to_trajectory_records(track)
+    @test getproperty.(converted,:signal) == [0,2.5,0]
+    @test getproperty.(converted,:replicate) == ["sequence_00","sequence_00","sequence_01"]
+    @test_throws ArgumentError ctc_features_to_trajectory_records(track;signal="intensity")
+    @test_throws ArgumentError ctc_features_to_trajectory_records([track;first(track)])
+    lineage=[CtcLineageRecord("a",2,4,"0"),CtcLineageRecord("b",4,4,"a")]
+    expanded=ctc_lineage_to_trajectory_records(lineage)
+    @test getproperty.(expanded,:signal) == [0,.5,1,0]
+    @test getproperty.(expanded,:time) == [2,3,4,4]
+    @test getproperty.(ctc_lineage_to_trajectory_records(lineage;signal="duration"),:signal) == [3,3,3,1]
+    @test ctc_lineage_coverage_issues(track,lineage)[1].field=="track_id"
+    mktempdir() do directory
+        csv=joinpath(directory,"out.csv")
+        write_trajectory_csv(expanded,csv)
+        result,issues=read_trajectory_csv(csv)
+        @test isempty(issues)
+        @test getproperty.(result,:cell_id) == getproperty.(expanded,:cell_id)
+        write_trajectory_csv(Observation[],csv)
+        @test read_trajectory_csv(csv) == (Observation[],ValidationIssue[])
+    end
+    if haskey(ENV,"RHODYN_RC5_FIXTURES")
+        folder=ENV["RHODYN_RC5_FIXTURES"]
+        for tag in ("little","big")
+            bytes=read(joinpath(folder,"ctc-$tag-mask.tif"))
+            image=read_uncompressed_grayscale_tiff(bytes)
+            raw=read_uncompressed_grayscale_tiff(read(joinpath(folder,"ctc-$tag-intensity.tif")))
+            @test image.pixels == [0,257,257,2,2,2]
+            @test raw.pixels == [10,20,30,100,110,120]
+            features=ctc_mask_to_feature_records(image;frame=5,sequence="03",intensity_image=raw)
+            expected=rows(folder,"ctc-$tag","features")
+            @test length(features) == length(expected)
+            for (record,reference) in zip(features,expected)
+                @test (record.track_id,record.sequence) == (reference[1],reference[7])
+                @test [record.frame,record.x,record.y,record.area,record.intensity] == parse.(Float64,reference[2:6])
+            end
+            subset=ctc_mask_to_feature_records(image;frame=0,allowed_track_ids=Set(["257"]))
+            @test only(subset).track_id=="257"
+            @test_throws ArgumentError read_uncompressed_grayscale_tiff(bytes[1:end-1])
+            multipage=copy(bytes)
+            multipage[8+2+9*12+1]=0x01
+            @test_throws ArgumentError read_uncompressed_grayscale_tiff(multipage)
+        end
+    end
+end

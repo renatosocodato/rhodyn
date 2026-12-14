@@ -7,12 +7,15 @@ const COMMAND_OPTIONS = Dict(
     "export-markdown"=>("title",),
     "compare"=>("parameters",),
     "simulate"=>("duration","dt"),
+    "ctc-to-trajectory"=>("lineage","signal","condition","replicate","output"),
+    "ctc-lineage-to-trajectory"=>("signal","condition","replicate","max-tracks","output"),
     "sensitivity"=>("low-min","low-max","high-min","high-max","steps","min-residence-fraction","signal-column"),
 )
 const CLI_HELP = """rhodyn.jl COMMAND [CSV] [--option VALUE]
 
 Commands: validate, score-residence, shortlist, decide-coupling,
-          summarize-reserve, compare, simulate, sensitivity, export-markdown
+          summarize-reserve, compare, simulate, sensitivity, export-markdown,
+          ctc-to-trajectory, ctc-lineage-to-trajectory
 
 Examples:
   score-residence tracks.csv --low 0.7623 --high 1e12
@@ -171,6 +174,35 @@ function sensitivity_results(records,options,path)
     return (;status="pass",window_count=length(windows),min_residence_fraction=fraction,curves)
 end
 
+function ctc_cli(command,path,options)
+    condition=get(options,"condition","mlci_tracking")
+    replicate=get(options,"replicate","")
+    output=get(options,"output","")
+    if command=="ctc-to-trajectory"
+        signal=get(options,"signal","speed")
+        features,issues=read_ctc_feature_csv(path)
+        lineage=CtcLineageRecord[]
+        if haskey(options,"lineage") && !isempty(options["lineage"])
+            lineage,lineage_issues=read_ctc_lineage(options["lineage"])
+            append!(issues,lineage_issues)
+            isempty(lineage_issues) && append!(issues,ctc_lineage_coverage_issues(features,lineage))
+        end
+        isempty(issues) || return (;status="fail",issues=validation_rows(issues))
+        records=ctc_features_to_trajectory_records(features;signal,condition,replicate)
+        provenance=(;input_rows=length(features),lineage_rows=length(lineage))
+    else
+        signal=get(options,"signal","normalized_track_age")
+        lineage,issues=read_ctc_lineage(path)
+        isempty(issues) || return (;status="fail",issues=validation_rows(issues))
+        max_tracks=haskey(options,"max-tracks") ? cli_number(Int,options,"max-tracks") : nothing
+        records=ctc_lineage_to_trajectory_records(lineage;signal,condition,replicate,max_tracks)
+        provenance=(;lineage_rows=length(lineage),max_tracks)
+    end
+    isempty(output) || write_trajectory_csv(records,output)
+    rows=isempty(output) ? [(;r.cell_id,r.time,r.condition,r.signal,r.replicate) for r in records] : []
+    return (;status="pass",provenance...,trajectory_rows=length(records),signal,condition,replicate,output,rows)
+end
+
 function run_cli(args=ARGS; output=stdout)
     if isempty(args) || first(args) in ("--help","-h") || "--help" in args[2:end]
         println(output,CLI_HELP)
@@ -180,6 +212,11 @@ function run_cli(args=ARGS; output=stdout)
     try
         haskey(COMMAND_OPTIONS,command) || throw(ArgumentError("unknown command $command"))
         path,options=cli_arguments(command,args[2:end])
+        if startswith(command,"ctc-")
+            result=ctc_cli(command,path,options)
+            emit_json(output,result)
+            return result.status=="pass" ? 0 : 1
+        end
         if command=="simulate"
             rows=simulate_controller(;duration=cli_number(Float64,options,"duration",20.0),
                 dt=cli_number(Float64,options,"dt",0.5))

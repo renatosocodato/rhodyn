@@ -81,3 +81,42 @@ for name, simulator, options, uniforms in (
     with patch("rhodyn.sim.random.Random", return_value=ReplayUniform(uniforms)):
         rows = simulator({"x": 0.0, "y": 0.0}, [birth, product], **options)
     write(f"stochastic-{name}.tsv", ("time", "x", "y"), ((t, s["x"], s["y"]) for t, s in rows))
+
+# These tiny images cover inline SHORT values, external strip tables,
+# integer label preservation, and both byte orders.
+import struct
+from rhodyn.ctc import read_uncompressed_grayscale_tiff, ctc_mask_to_feature_records
+
+
+def synthetic_tiff(endian, bits, pixels):
+    header = [(256, 4, 1, 3), (257, 4, 1, 2), (258, 3, 1, bits),
+              (259, 3, 1, 1), (262, 3, 1, 1), (277, 3, 1, 1),
+              (278, 4, 1, 1)]
+    tables_offset = 8 + 2 + 12 * (len(header) + 2) + 4
+    strip_size = 3 * (bits // 8)
+    pixel_offset = tables_offset + 16
+    header.extend(((273, 4, 2, tables_offset), (279, 4, 2, tables_offset + 8)))
+    stream = bytearray(b"II" if endian == "<" else b"MM")
+    stream.extend(struct.pack(endian + "HIH", 42, 8, len(header)))
+    for tag, kind, count, value in header:
+        stream.extend(struct.pack(endian + "HHI", tag, kind, count))
+        if kind == 3:
+            stream.extend(struct.pack(endian + "HH", value, 0))
+        else:
+            stream.extend(struct.pack(endian + "I", value))
+    stream.extend(struct.pack(endian + "IIIII", 0, pixel_offset,
+                              pixel_offset + strip_size, strip_size, strip_size))
+    encoding = "B" if bits == 8 else "H"
+    stream.extend(struct.pack(endian + encoding * len(pixels), *pixels))
+    return bytes(stream)
+
+
+for tag, endian in (("little", "<"), ("big", ">")):
+    mask = synthetic_tiff(endian, 16, [0, 257, 257, 2, 2, 2])
+    image = synthetic_tiff(endian, 8, [10, 20, 30, 100, 110, 120])
+    (args.output / f"ctc-{tag}-mask.tif").write_bytes(mask)
+    (args.output / f"ctc-{tag}-intensity.tif").write_bytes(image)
+    records = ctc_mask_to_feature_records(read_uncompressed_grayscale_tiff(mask), frame=5,
+               intensity_image=read_uncompressed_grayscale_tiff(image), sequence="03")
+    write(f"ctc-{tag}-features.tsv", ("track_id", "frame", "x", "y", "area", "intensity", "sequence"),
+          ((r.track_id, r.frame, r.x, r.y, r.area, r.intensity, r.sequence) for r in records))

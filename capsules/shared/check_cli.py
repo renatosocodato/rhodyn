@@ -11,6 +11,7 @@ import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("rc5", type=Path)
+parser.add_argument("--public-lineage", type=Path, help="Optional checked-out CTC public subset")
 args = parser.parse_args()
 julia = Path(__file__).resolve().parents[1] / "julia"
 baseline = args.rc5.resolve()
@@ -85,6 +86,16 @@ with tempfile.TemporaryDirectory() as work:
     failed = temp / "failed.csv"
     failed.write_text("condition,cell_id,time,signal\nA,0001,-1,2\n")
     commands.append((["validate",failed],1))
+    ctc_features = baseline / "examples/mlci_ctc_features.csv"
+    lineage = baseline / "examples/mlci_man_track.txt"
+    public_lineage = args.public_lineage.resolve() if args.public_lineage else lineage
+    for signal in ("speed", "displacement", "area", "intensity"):
+        commands.append((["ctc-to-trajectory",ctc_features,"--lineage",lineage,"--signal",signal],0))
+    for signal in ("presence", "track_age", "normalized_track_age", "duration"):
+        commands.append((["ctc-lineage-to-trajectory",public_lineage,"--signal",signal,"--max-tracks",10],0))
+    invalid_lineage=temp/"invalid-lineage.txt"
+    invalid_lineage.write_text("1 2 0 0\n")
+    commands.append((["ctc-lineage-to-trajectory",invalid_lineage],1))
     modern = temp/"julia-commands.json"
     batches = [list(map(str, arguments)) for arguments,_ in commands]
     for name,prefix,threshold,size in [("erk","erk_gpcr",.7623,45),("drg","drg_calcium",10,90)]:
@@ -106,7 +117,7 @@ with tempfile.TemporaryDirectory() as work:
     assert len(lines)==len(batches)
     for (arguments, code), line in zip(commands,lines):
         actual = json.loads(line)
-        assert actual["code"] == code
+        assert actual["code"] == code, (arguments,actual)
         reference = json.loads(run(py_cmd,arguments,code))
         obtained = json.loads(actual["response"])
         if arguments[0] == "sensitivity":
