@@ -28,6 +28,7 @@ jobs:
         run: |
           julia --startup-file=no --project=capsules/julia -e 'using Pkg; Pkg.instantiate()'
           julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
+          python3 capsules/shared/check_cli.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
   lean:
     runs-on: ubuntu-latest
     steps:

@@ -1,5 +1,7 @@
 module RhoDyn
 
+import CSV, JSON3
+
 using Distributions: TDist, Normal, Poisson, cdf, quantile
 using Random: default_rng, MersenneTwister, shuffle
 
@@ -70,7 +72,7 @@ function score_trace(records::AbstractVector{Observation}, window::ResidenceWind
             mean_signal, max_signal=maximum(values), min_signal=minimum(values), segments)
 end
 
-function score_records(records::AbstractVector{Observation}, window::ResidenceWindow)
+function ordered_trajectory_groups(records::AbstractVector{Observation})
     groups = Dict{NTuple{3,String},Vector{Observation}}()
     keys_in_order = NTuple{3,String}[]
     for row in records
@@ -81,6 +83,11 @@ function score_records(records::AbstractVector{Observation}, window::ResidenceWi
         end
         push!(groups[key], row)
     end
+    return groups, keys_in_order
+end
+
+function score_records(records::AbstractVector{Observation}, window::ResidenceWindow)
+    groups, keys_in_order = ordered_trajectory_groups(records)
     scores, excluded = NamedTuple[], NamedTuple[]
     for (condition, replicate, cell_id) in keys_in_order
         rows = sort!(groups[(condition, replicate, cell_id)]; by=x -> x.time)
@@ -155,5 +162,7 @@ include("sensitivity.jl")
 include("analysis.jl")
 include("uncertainty.jl")
 include("dynamics.jl")
+include("io.jl")
+include("cli.jl")
 
 end
