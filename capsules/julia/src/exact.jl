@@ -1,0 +1,64 @@
+export exact_trace_ticks, score_exact_trace
+
+const ExactTraceInput = Union{Integer,Rational,AbstractFloat}
+
+function exact_input(x::ExactTraceInput)
+    isfinite(x) || throw(ArgumentError("exact scoring requires finite values"))
+    return Rational{BigInt}(x)
+end
+
+function integer_scale(values)
+    scale = reduce(lcm, denominator.(values); init=big(1))
+    integers = [numerator(value) * div(scale, denominator(value)) for value in values]
+    return integers, scale
+end
+
+"""
+    exact_trace_ticks(times, signals, low, high)
+
+Represent a trajectory and its closed window on exact integer lattices. Timestamps
+are sorted and translated to start at zero. Floating-point inputs retain their
+stored binary values. Pass rational inputs to specify an exact decimal quantity.
+"""
+function exact_trace_ticks(times::AbstractVector{<:ExactTraceInput},
+                           signals::AbstractVector{<:ExactTraceInput},
+                           low::ExactTraceInput, high::ExactTraceInput)
+    length(times) == length(signals) && length(times) >= 2 ||
+        throw(ArgumentError("exact scoring requires at least two aligned observations"))
+    time_values = exact_input.(times)
+    window = (exact_input(low), exact_input(high))
+    window[1] <= window[2] || throw(ArgumentError("window requires ordered endpoints"))
+    order = sortperm(time_values)
+    sorted = time_values[order]
+    all(>(0), diff(sorted)) || throw(ArgumentError("trajectory times must be unique"))
+    origin = first(sorted)
+    ticks, time_scale = integer_scale(sorted .- origin)
+    values, signal_scale = integer_scale([exact_input.(signals[order]); collect(window)])
+    return (; ticks, signals=values[1:end-2], low=values[end-1], high=values[end],
+            origin, time_scale, signal_scale)
+end
+
+"""
+    score_exact_trace(times, signals, low, high)
+
+Compute residence, dwell segments and peak in exact rational arithmetic for one
+trajectory. The last sample contributes to the signal summaries. Only intervals
+with a successor contribute to residence. The original scorer remains available
+through `score_trace`.
+"""
+function score_exact_trace(times::AbstractVector{<:ExactTraceInput},
+                            signals::AbstractVector{<:ExactTraceInput},
+                            low::ExactTraceInput, high::ExactTraceInput)
+    trace = exact_trace_ticks(times, signals, low, high)
+    (; residence_time, total_time, segments) =
+        residence_dwell(trace.ticks, trace.signals, x -> trace.low <= x <= trace.high)
+    absolute_time(t) = trace.origin + t // trace.time_scale
+    scale_signal(x) = x // trace.signal_scale
+    return (; n_points=length(times), residence_fraction=residence_time // total_time,
+            residence_time=residence_time // trace.time_scale,
+            total_time=total_time // trace.time_scale,
+            mean_signal=scale_signal(sum(trace.signals)) / length(trace.signals),
+            max_signal=scale_signal(maximum(trace.signals)), min_signal=scale_signal(minimum(trace.signals)),
+            segments=[(; start=absolute_time(segment.start), var"end"=absolute_time(segment.end),
+                       duration=segment.duration // trace.time_scale) for segment in segments])
+end

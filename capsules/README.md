@@ -33,10 +33,10 @@ Local Julia verification covered 180 HeLa ERK cells and 360 DRG calcium episodes
 | Residence and amplitude | Left-hold residence, peak and dwell intervals implemented and checked on the two archived cohorts. | Proved terminal signal independence for the interval construction, additivity of residence across interval lists, residence bounded by total duration, monotonicity under nested windows and dwell sum conservation. Proved that a nonempty in-window block of positive intervals between out-of-window neighbours emits exactly one dwell. Each dwell is positive and bounded by total residence. For ordered exact timestamps the interval sum equals the endpoint difference. |
 | Shortlists and paired outcomes | Deterministic reference, exact count bounds, joint tie bounds and endpoint extrema implemented. Checked joint and endpoint bounds by enumerating every admissible list for all pairs of four-element ternary score vectors at every list size. | Proved the admissible overlap interval, constructive realization by sublists of the disjoint cutoff groups, and the discordance bounds for selections of equal size on a shared roster. Proved the joint-cutoff greedy optimum and complement extrema in the exact cutoff table, with explicit witnesses for identities in the shared tied class. Proved that sorting and taking either end gives attainable minimal and maximal sums for integer endpoints, including negative values and duplicates. |
 | Window sensitivity and reserve | Grid, single-trace sweep and two scalar reserve helpers implemented. Extend cohort and output parity. | Prove clipping and invariance properties under explicit baseline and scale hypotheses. |
-| Coupling, simulations and models | Implemented interval equivalence, ROPE mass and summaries, Pearson correlation, first observed threshold passage, and weighted endpoint model ranking. Implemented one-sample and Welch TOST, grouped percentile bootstrap and permutation tests. Implemented the direct stochastic method, sequential tau-leap and the deterministic controller. Ported the Cell Tracking Challenge feature, lineage and uncompressed TIFF adapters. Ported the eleven deterministic baseline comparators and the trajectory, coupling, reserve and architecture decision rules. Remaining work includes plots and optional benchmark runners. | Proved grouped resample length, split sizes and multiset conservation for permutations, the bounds and monotonicity of the add-one simulated tail count, and ordered interval containment. Also proved exact scaled clipping, conservation for a balanced two-component reaction, and fixed-step time bounds. Coverage, exchangeability and model adequacy depend on the experimental design. |
+| Coupling, simulations and models | Implemented interval equivalence, ROPE mass and summaries, Pearson correlation, first observed threshold passage, and weighted endpoint model ranking. Implemented one-sample and Welch TOST, grouped percentile bootstrap and permutation tests. Implemented the direct stochastic method, sequential tau-leap and the deterministic controller. Ported the Cell Tracking Challenge feature, lineage and uncompressed TIFF adapters. Ported the eleven deterministic baseline comparators and the trajectory, coupling, reserve and architecture decision rules. The five Python diagnostics also have native Julia versions through an optional CairoMakie extension. Optional benchmark runners remain outside the capsule. | Proved grouped resample length, split sizes and multiset conservation for permutations, the bounds and monotonicity of the add-one simulated tail count, and ordered interval containment. Also proved exact scaled clipping, conservation for a balanced two-component reaction, and fixed-step time bounds. Coverage, exchangeability and model adequacy depend on the experimental design. |
 | I/O and application | The local JSON service exposes the six analytical operations and the synchronous job route. File uploads, output bundles and persistent jobs remain outside the Julia service. | Proved round trips for the six operation names and rejection independent of the analysis callback when schema issues are present. HTTP and JSON handling are executable checks. |
 
-The exact Lean model uses nonnegative time ticks and signed integer signals. Uniform scales preserve order in exact arithmetic. A formal correspondence with Float64 still needs either an exact-input interface or a rounding analysis that covers cutoff equality, identifier ordering and adjacent timestamp differences. The theorem reports list standard Lean principles. No project-specific axioms have been added.
+The exact Lean model uses nonnegative time ticks and signed integer signals. Lean proves how positive affine scales change intervals and dwell durations while preserving the exact window test and order of residence fractions. Julia exposes an exact-input interface and tests it on the frozen trajectories. The proof covers exact arithmetic. General agreement with the legacy Float64 path would require a separate rounding analysis. The theorem reports list standard Lean principles. No project-specific axioms have been added.
 
 Astra 6.3 reviewed the frozen reference and parity contract. Fable 5.2 reviewed the Lean statements and identified the remaining proof obligations for run structure, finite sets and numeric refinement. Each proof passes the Lean checker independently of those reviews.
 
@@ -52,6 +52,28 @@ python3 capsules/shared/check_cli.py /path/to/rhodyn-jcs-tools-resources-rc5
 The same input file can be used with the Python and Julia commands. The comparison tests cover eleven commands, including validation for each schema, and compare the complete shortlist tables from the public ERK and DRG cases. Membership export is sorted by condition, replicate, and cell identifier. Tie ordering remains condition, cell identifier, and replicate. Raw residence and rounded ranking scores have separate columns. The statistical provenance records identify the Julia version. Sensitivity reports also record their source path.
 
 The Julia reader uses CSV.jl for UTF-8 CSV and preserves numeric-looking IDs as strings. Parser recovery for malformed quoting and duplicate headers and the accepted syntax for unusual numeric tokens can differ from Python. Use unique headers and standard decimal or scientific notation. Reserve summaries retain the legacy condition and sample ID grouping. To keep reserve measurements from independent replicates separate, use distinct sample IDs or separate reserve tables.
+
+## Exact residence scores
+
+```julia
+using RhoDyn
+trace = score_exact_trace([-1//5, 0//1, 1//10, 3//10], [1, 1, 2, 5], 1, 1)
+trace.residence_fraction  # 3//5
+```
+
+Use rationals for exact decimal inputs. Passing finite floats preserves their stored values before subtracting timestamps. `exact_trace_ticks` exposes the time origin, lattice scales and integer inputs to the discrete model. Compare exact fractions and reconstructed peak values without converting to Float64. `joint_exchange_bounds` accepts exact rational scores. To round an exact fraction for ranking at six decimal places, use `round(BigInt, fraction * 10^6)`. The ordinary scoring API and the paper replay retain the archived numeric path.
+
+## Optional diagnostic plots
+
+Install `RhoDyn` and `CairoMakie` 0.15 in the same Julia environment and load both. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
+
+```julia
+using RhoDyn, CairoMakie
+figure, axis = plot_residence_trace(records, ResidenceWindow(0.7, 1e12))
+CairoMakie.save("trace-diagnostic.svg", figure)
+```
+
+The optional rendering check is `include("capsules/julia/test/plots.jl")` from the repository root with both packages loaded.
 
 ## Optional case-study discovery
 
