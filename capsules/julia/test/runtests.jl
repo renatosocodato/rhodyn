@@ -260,3 +260,42 @@ end
         end
     end
 end
+
+if haskey(ENV,"RHODYN_RC5_FIXTURES")
+    @testset "Frozen named baselines and method decisions" begin
+        folder=ENV["RHODYN_RC5_FIXTURES"]
+        construct(rows)=[Observation(String(r.condition),String(r.replicate),String(r.cell_id),r.time,r.signal) for r in rows]
+        same_values(a,b) = if a isa NamedTuple
+            all(same_values(getproperty(a,k),b[k]) for k in keys(a))
+        elseif a isa AbstractFloat
+            b isa Real && isapprox(a,b; atol=1e-10,rtol=0)
+        else
+            a==b
+        end
+        for line in eachline(joinpath(folder,"named-baselines.jsonl"))
+            example=RhoDyn.JSON3.read(line)
+            features=trajectory_features(String(example.case),construct(example.rows))
+            @test same_values(features,example.features)
+            calls=named_baseline_decisions(features)
+            @test length(calls)==length(example.decisions)==11
+            for (decision, expected) in zip(calls,example.decisions)
+                @test all(same_values(getproperty(decision,k),expected[k]) for k in keys(expected))
+                @test !decision.direct_package_used
+            end
+        end
+        for example in RhoDyn.JSON3.read(read(joinpath(folder,"method-decisions.json"),String))
+            a=example.arguments
+            if example.kind=="trace"
+                decision=trajectory_method_decision("trace",construct(a.records),ResidenceWindow(a.window...);
+                                                     comparator=String(a.comparator),uncertainty_width=a.uncertainty_width)
+            elseif example.kind=="reserve"
+                decision=reserve_method_decision("reserve",a.value;uncertainty_width=a.width)
+            elseif example.kind=="coupling"
+                decision=coupling_method_decision("coupling",a)
+            else
+                decision=routed_output_method_decision("routed",a)
+            end
+            @test all(same_values(getproperty(decision,k),example.expected[k]) for k in keys(example.expected))
+        end
+    end
+end
