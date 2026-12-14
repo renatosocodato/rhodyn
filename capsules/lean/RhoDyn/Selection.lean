@@ -28,6 +28,21 @@ theorem admissible_cutoff_sublists (isReference : α → Bool)
       by simp [a, Nat.min_eq_left href],
       by simpa [a, b, Nat.min_eq_left href, Nat.min_eq_left hother] using hs⟩
 
+/-- The sublists chosen from the two complementary pools have distinct
+    identities when the candidate roster does. -/
+theorem cutoff_sublists_nodup (isReference : α → Bool) (pool yes no : List α)
+    (unique : pool.Nodup) (hy : yes.Sublist (pool.filter isReference))
+    (hn : no.Sublist (pool.filter fun x => !isReference x)) :
+    (yes ++ no).Nodup := by
+  apply List.pairwise_append.mpr
+  refine ⟨List.Nodup.sublist (hy.trans List.filter_sublist) unique,
+          List.Nodup.sublist (hn.trans List.filter_sublist) unique, ?_⟩
+  intro a ha b hb same
+  subst b
+  have ref := (List.mem_filter.mp (hy.subset ha)).2
+  have other := (List.mem_filter.mp (hn.subset hb)).2
+  simp [ref] at other
+
 private theorem complementary_filter_lengths (p : α → Bool) (xs : List α) :
     (xs.filter p).length + (xs.filter fun x => !p x).length = xs.length := by
   induction xs with
@@ -70,6 +85,30 @@ theorem roster_discordance (p q : α → Bool) (roster : List α) :
       selectedCount p roster + selectedCount q roster :=
   (splitCounts p q roster).2.2.2
 
+/-- Materializing both masks as lists yields the same disagreement count.
+    No extra occurrence is created because both filters share the roster. -/
+theorem roster_symmetric_difference [DecidableEq α] (p q : α → Bool) (xs : List α) :
+    symmetricDifferenceCount (xs.filter p) (xs.filter q) =
+      selectedCount (fun i => p i != q i) xs := by
+  unfold symmetricDifferenceCount selectedCount
+  rw [List.filter_filter, List.filter_filter]
+  have first : xs.filter (fun a => !decide (a ∈ xs.filter q) && p a) =
+      xs.filter (fun a => p a && !q a) := by
+    apply List.filter_congr
+    intro a ha
+    cases hp : p a <;> cases hq : q a <;> simp [ha, hp, hq]
+  have second : xs.filter (fun a => !decide (a ∈ xs.filter p) && q a) =
+      xs.filter (fun a => !p a && q a) := by
+    apply List.filter_congr
+    intro a ha
+    cases hp : p a <;> cases hq : q a <;> simp [ha, hp, hq]
+  rw [first, second]
+  clear first second
+  induction xs with
+  | nil => rfl
+  | cons a xs ih =>
+    cases hp : p a <;> cases hq : q a <;> simp [hp, hq] <;> omega
+
 /-- Bound every realized selection using its fixed, tied, and excluded rosters.
     The roster is duplicate-free so each count measures distinct identities. -/
 theorem selection_bounds (p q : α → Bool) (forced tied excluded : List α) (k : Nat)
@@ -106,6 +145,24 @@ theorem selection_bounds (p q : α → Bool) (forced tied excluded : List α) (k
     omega
   simpa only [hd] using bound
 
+theorem materialized_selection_bounds [DecidableEq α] (p q : α → Bool)
+    (forced tied excluded : List α) (k : Nat)
+    (unique : (forced ++ tied ++ excluded).Nodup)
+    (hf : ∀ a ∈ forced, p a = true) (he : ∀ a ∈ excluded, p a = false)
+    (hp : selectedCount p (forced ++ tied ++ excluded) = k)
+    (hq : selectedCount q (forced ++ tied ++ excluded) = k) :
+    let roster := forced ++ tied ++ excluded
+    let d := symmetricDifferenceCount (roster.filter p) (roster.filter q)
+    discordance k (selectedCount q forced) (min (selectedCount p tied) (selectedCount q tied)) ≤ d ∧
+    d ≤ discordance k (selectedCount q forced)
+      (selectedCount p tied - selectedCount (fun a => !q a) tied) := by
+  dsimp only
+  rw [roster_symmetric_difference]
+  exact selection_bounds p q forced tied excluded k unique hf he hp hq
+
+#print axioms materialized_selection_bounds
+#print axioms cutoff_sublists_nodup
+#print axioms roster_symmetric_difference
 #print axioms selection_bounds
 #print axioms roster_discordance
 #print axioms admissible_cutoff_sublists
