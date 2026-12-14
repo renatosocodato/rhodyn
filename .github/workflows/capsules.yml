@@ -30,6 +30,7 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
           python3 capsules/shared/check_cli.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 --public-lineage case_studies/mlci_public_man_track_subset.txt
           python3 capsules/shared/check_service.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
+          python3 capsules/shared/check_bundles.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
   julia-plots:
     runs-on: ubuntu-latest
     steps:

@@ -1,5 +1,7 @@
 module RhoDyn
 
+import ZipArchives
+
 import CSV, HTTP, JSON3, SHA
 
 using Distributions: TDist, Normal, Poisson, cdf, quantile
@@ -176,6 +178,7 @@ include("ctc.jl")
 include("cli.jl")
 include("case_study.jl")
 include("service.jl")
+include("bundles.jl")
 include("plots.jl")
 
 end
