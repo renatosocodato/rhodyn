@@ -1,6 +1,8 @@
 import RhoDyn.Residence
 import RhoDyn.Shortlist
 import RhoDyn.Selection
+import RhoDyn.JointCutoff
+import RhoDyn.Endpoint
 import RhoDyn.Uncertainty
 import RhoDyn.Dynamics
 import RhoDyn.Identity
