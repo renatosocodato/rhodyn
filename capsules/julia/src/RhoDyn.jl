@@ -1,6 +1,6 @@
 module RhoDyn
 
-using Distributions: TDist, Normal, cdf, quantile
+using Distributions: TDist, Normal, Poisson, cdf, quantile
 using Random: default_rng, MersenneTwister, shuffle
 
 export ResidenceWindow, Observation, score_trace, score_records, shortlist, joint_exchange_bounds
@@ -154,5 +154,6 @@ end
 include("sensitivity.jl")
 include("analysis.jl")
 include("uncertainty.jl")
+include("dynamics.jl")
 
 end

@@ -48,3 +48,36 @@ for name, prefix, lower in (("erk", "erk_gpcr", .7623), ("drg", "drg_calcium", 1
     write(f"{name}-discordance.tsv", ("deterministic", "minimum", "maximum"),
           ([rank["identifier_order_discordance"], rank["admissible_discordance_minimum"],
             rank["admissible_discordance_maximum"]],))
+
+# Compare every recorded field, including the reserve update after updating Src.
+from rhodyn.models import ControllerParams, simulate_controller
+from rhodyn.sim import Reaction, gillespie, tau_leap
+from unittest.mock import patch
+
+for name, options in (
+    ("default", {}),
+    ("nonintegral", dict(duration=0.3, dt=0.1)),
+    ("clipped", dict(duration=3, dt=1, initial_reserve=1.5,
+                     params=ControllerParams(reserve_recovery=0, reserve_decay=10))),
+):
+    records = simulate_controller(**options)
+    keys = list(records[0])
+    write(f"controller-{name}.tsv", keys, ([row[k] for k in keys] for row in records))
+
+birth = Reaction("birth", {"x": 1.0}, lambda state: 2.0)
+product = Reaction("product", {"y": 1.0}, lambda state: state["x"])
+
+class ReplayUniform:
+    def __init__(self, values):
+        self.values = iter(values)
+
+    def random(self):
+        return next(self.values)
+
+for name, simulator, options, uniforms in (
+    ("direct", gillespie, dict(duration=0.15), [0.5, 0.1]),
+    ("tau", tau_leap, dict(duration=0.5, tau=1), [0.8, 0.4, 0.2, 0.8, 0.4, 0.2]),
+):
+    with patch("rhodyn.sim.random.Random", return_value=ReplayUniform(uniforms)):
+        rows = simulator({"x": 0.0, "y": 0.0}, [birth, product], **options)
+    write(f"stochastic-{name}.tsv", ("time", "x", "y"), ((t, s["x"], s["y"]) for t, s in rows))

@@ -147,3 +147,65 @@ end
     @test_throws ArgumentError one_sample_tost([1.,1.],0.5)
     @test_throws ArgumentError two_sample_welch_tost([1.,1.],[2.,2.],0.5)
 end
+
+mutable struct ReplayUniform
+    values::Vector{Float64}
+    next::Int
+end
+ReplayUniform(values) = ReplayUniform(values,1)
+function Base.rand(rng::ReplayUniform)
+    x = rng.values[rng.next]
+    rng.next += 1
+    return x
+end
+
+@testset "Deterministic and stochastic dynamics" begin
+    initial = Dict("x"=>0.0,"y"=>0.0)
+    birth = Reaction("birth",Dict("x"=>1.0),_ -> 2.0)
+    product = Reaction("product",Dict("y"=>1.0),s -> s["x"])
+    silent = Reaction("silent",Dict("x"=>99.0),_ -> 0.0)
+    direct = RhoDyn.gillespie_path(initial,[birth,product],0.15,ReplayUniform([0.5,0.1]))
+    @test direct[end][1] ≈ log(2)/2
+    @test direct[end][2]["x"] == 1
+    @test length(gillespie(initial,[silent];duration=5,seed=1)) == 1
+    @test RhoDyn.gillespie_path(initial,[silent,birth],0.15,ReplayUniform([0.5,0.0]))[end][2]["x"] == 1
+    uniforms = [0.8,0.4,0.2,0.8,0.4,0.2]
+    leaps = RhoDyn.tau_leap_path(initial,[birth,product],0.5,1.0,ReplayUniform(uniforms))
+    reversed_order = RhoDyn.tau_leap_path(initial,[product,birth],0.5,1.0,ReplayUniform(uniforms))
+    @test leaps[end] == (1.0,Dict("x"=>2.0,"y"=>2.0))
+    @test reversed_order[end] == (1.0,Dict("x"=>2.0,"y"=>0.0))
+    @test tau_leap(initial,[birth,product];duration=2,tau=0.5,seed=1) ==
+        tau_leap(initial,[birth,product];duration=2,tau=0.5,seed=1)
+    @test first(leaps)[2] == initial
+    rng = RhoDyn.resampling_rng(8)
+    @test RhoDyn.poisson_count(1e-20,rng) >= 0
+    fast = Reaction("fast",Dict("x"=>1.0),_ -> 100_000.0)
+    _, final = last(tau_leap(initial,[fast];duration=1,tau=1,seed=8))
+    # Less than six standard deviations from the analytic mean.
+    @test abs(final["x"]-100_000) < 6*sqrt(100_000)
+    @test_throws ArgumentError tau_leap(initial,[birth];duration=1,tau=0)
+    @test_throws ArgumentError gillespie(initial,[birth];duration=Inf)
+    @test eltype(simulate_controller()) <: NamedTuple
+    @test length(simulate_controller(duration=0.3,dt=0.1)) == 3
+    if haskey(ENV,"RHODYN_RC5_FIXTURES")
+        folder = ENV["RHODYN_RC5_FIXTURES"]
+        for (name, observed) in (
+            ("default",simulate_controller()),
+            ("nonintegral",simulate_controller(duration=0.3,dt=0.1)),
+            ("clipped",simulate_controller(duration=3,dt=1,initial_reserve=1.5,
+                        params=ControllerParams(reserve_recovery=0,reserve_decay=10))))
+            expected = rows(folder,"controller",name)
+            @test length(observed) == length(expected)
+            for (record, reference) in zip(observed,expected)
+                @test all(isapprox.(collect(values(record)),parse.(Float64,reference); atol=1e-12,rtol=0))
+            end
+        end
+        for (name, observed) in (("direct",direct),("tau",leaps))
+            expected = rows(folder,"stochastic",name)
+            @test length(observed) == length(expected)
+            for ((time, state), reference) in zip(observed,expected)
+                @test all(isapprox.([time,state["x"],state["y"]],parse.(Float64,reference); atol=1e-12,rtol=0))
+            end
+        end
+    end
+end
