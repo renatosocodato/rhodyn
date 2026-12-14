@@ -2,6 +2,8 @@
 
 Dynamic residence-state analysis for live-cell signaling and perturbation data.
 
+See the [Julia and Lean 4 capsules](capsules/README.md) for the numerical port, formal results and scope.
+
 RhoDyn is a standalone Python toolkit for asking whether live-cell trajectories
 and perturbation endpoints are better described by signal amplitude, residence
 time, pathway coupling, reserve-like buffering, or routed output structure.
