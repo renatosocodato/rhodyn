@@ -53,6 +53,23 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             @test rank.residence_list == Set(Tuple(r[1:3]) for r in membership if r[5]=="1")
             @test [rank.identifier_order_discordance, rank.admissible_discordance_minimum,
                    rank.admissible_discordance_maximum] == parse.(Int,only(rows(folder,dataset,"discordance")))
+
+            # Match the table components issued to Lean's exact count model.
+            duration = [RhoDyn.decimal_round(s.residence_fraction, 6) for s in scores]
+            peak = [s.max_signal for s in scores]
+            places = cld(count, 4)
+            a, b = RhoDyn.cutoff_sets(duration, places), RhoDyn.cutoff_sets(peak, places)
+            excluded_a, excluded_b = .!(a.fixed .| a.tied), .!(b.fixed .| b.tied)
+            capacity = (a.slots, b.slots, sum(a.tied .& b.fixed), sum(a.fixed .& b.tied),
+                        sum(a.tied .& b.tied), sum(a.tied .& excluded_b), sum(excluded_a .& b.tied),
+                        sum(a.fixed .& b.fixed), sum(a.fixed .& excluded_b))
+            if dataset == "drg"
+                @test capacity == (16, 1, 15, 0, 1, 270, 0, 74, 0)
+                @test joint_exchange_bounds(duration, peak, places) == (minimum=0, maximum=16)
+            else
+                @test capacity == (1, 1, 0, 1, 0, 2, 0, 33, 10)
+                @test joint_exchange_bounds(duration, peak, places) == (minimum=11, maximum=11)
+            end
         end
     end
 end

@@ -167,6 +167,7 @@ include("method_decisions.jl")
 include("io.jl")
 include("ctc.jl")
 include("cli.jl")
+include("case_study.jl")
 include("service.jl")
 
 end
