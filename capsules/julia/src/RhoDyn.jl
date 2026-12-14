@@ -30,6 +30,8 @@ function rejection(trace)
     return nothing
 end
 
+exact_binary_mean(values) = Float64(sum(Rational{BigInt}.(values)) / length(values))
+
 function score_trace(records::AbstractVector{Observation}, window::ResidenceWindow)
     trace = sort(records; by=x -> x.time)
     reason = rejection(trace)
@@ -59,7 +61,7 @@ function score_trace(records::AbstractVector{Observation}, window::ResidenceWind
     total_time, residence_time = sum(elapsed), sum(occupied)
     values = getproperty.(trace, :signal)
     # Python statistics.mean averages the exact binary fractions before rounding.
-    mean_signal = Float64(sum(Rational{BigInt}.(values)) / length(values))
+    mean_signal = exact_binary_mean(values)
     return (; condition=key[1], replicate=key[2], cell_id=key[3], n_points=length(trace),
             residence_fraction=residence_time/total_time, residence_time, total_time,
             mean_signal, max_signal=maximum(values), min_signal=minimum(values), segments)
@@ -147,5 +149,6 @@ function joint_exchange_bounds(duration::AbstractVector, reference::AbstractVect
 end
 
 include("sensitivity.jl")
+include("analysis.jl")
 
 end

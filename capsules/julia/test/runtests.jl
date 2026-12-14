@@ -67,3 +67,39 @@ end
     @test reserve_coordinate([1,3];floor=0,ceiling=4) == 0.25
     @test endpoint_sums([5,2,2,2],[4,6,1,3],3) == (minimum=8,maximum=13)
 end
+
+@testset "Passage, interval decisions and fit summaries" begin
+    @test first_passage_time([0,2,4], [1,3,2], 3) == 2
+    @test first_passage_time([0,2,4], [3,2,0], 2; direction=:below) == 2
+    @test isnothing(first_passage_time([0,2], [1,3], 4))
+    @test_throws ArgumentError first_passage_time([0], [1,2], 1)
+    @test equivalence_from_interval(0,-0.5,0.5,0.5).interval_inside_margin
+    @test !equivalence_from_interval(0,-0.6,0.5,0.5).interval_inside_margin
+    @test rope_decision([-1.0, -0.5, 0, 0.5, 1.0], 0.5).rope_mass == 0.6
+    @test pearson_correlation([1,2,3], [3,2,1]) ≈ -1
+    rows = [EndpointRecord("shifted","a",2,3,4), EndpointRecord("exact","a",2,2)]
+    @test residual_sum_squares(rows) == 4
+    @test getproperty.(rank_model_fits(rows), :model) == ["exact","shifted"]
+    @test fit_model_rows(rows[1:1]).rmse == 1
+end
+
+@testset "Exhaustive ties for four identities" begin
+    scores = [collect(tuple) for tuple in Iterators.product(ntuple(_ -> 0:2, 4)...)]
+    for k in 1:4
+        masks = filter(mask -> count_ones(mask) == k, 0:15)
+        permissible(values) = filter(masks) do mask
+            chosen = [values[i] for i in 1:4 if mask & (1 << (i-1)) != 0]
+            other = [values[i] for i in 1:4 if mask & (1 << (i-1)) == 0]
+            isempty(other) || minimum(chosen) >= maximum(other)
+        end
+        choices = permissible.(scores)
+        for (i,a) in enumerate(scores), (j,b) in enumerate(scores)
+            exchanges = (count_ones(u & ~v) for u in choices[i] for v in choices[j])
+            lo, hi = extrema(exchanges)
+            @test joint_exchange_bounds(a,b,k) == (minimum=lo, maximum=hi)
+            totals = (sum(b[id] for id in 1:4 if u & (1 << (id-1)) != 0) for u in choices[i])
+            lo, hi = extrema(totals)
+            @test endpoint_sums(a,b,k) == (minimum=lo, maximum=hi)
+        end
+    end
+end

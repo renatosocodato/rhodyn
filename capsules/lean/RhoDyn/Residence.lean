@@ -81,6 +81,24 @@ theorem terminal_sample (xs : List (Nat × Int)) (t : Nat) (x y : Int) :
       cases h
       simpa only [List.cons_append, intervals, List.cons.injEq, true_and] using ih
 
+/-- A dwell of zero accumulated duration is never emitted. -/
+theorem dwell_positive (p : Int → Bool) (xs : List Interval) (carry : Nat)
+    (d : Nat) (member : d ∈ dwell p carry xs) : 0 < d := by
+  induction xs generalizing carry with
+  | nil =>
+    by_cases h : carry = 0 <;> simp [dwell, h] at member
+    omega
+  | cons i rest ih =>
+    cases h : p i.signal
+    · by_cases hc : carry = 0
+      · exact ih 0 (by simpa [dwell, h, hc] using member)
+      · simp [dwell, h, hc] at member
+        rcases member with rfl | inside
+        · omega
+        · exact ih 0 inside
+    · exact ih (carry + i.duration) (by simpa [dwell, h] using member)
+
+#print axioms dwell_positive
 #print axioms terminal_sample
 #print axioms dwell_additivity
 #print axioms nested_window

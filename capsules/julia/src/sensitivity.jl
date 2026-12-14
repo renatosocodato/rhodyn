@@ -29,7 +29,7 @@ function ff_over_f0(values::AbstractVector{<:Real}, baseline_points::Integer=3)
     isempty(values) && return Float64[]
     baseline_points > 0 || throw(ArgumentError("baseline_points must be positive"))
     selected = Float64.(values[1:min(end,baseline_points)])
-    baseline = Float64(sum(Rational{BigInt}.(selected)) / length(selected))
+    baseline = exact_binary_mean(selected)
     baseline != 0 || throw(ArgumentError("baseline mean is zero"))
     return Float64.(values) ./ baseline
 end
