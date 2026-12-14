@@ -53,6 +53,10 @@ The same input file can be used with the Python and Julia commands. The comparis
 
 The Julia reader uses CSV.jl for UTF-8 CSV and preserves numeric-looking IDs as strings. Parser recovery for malformed quoting and duplicate headers and the accepted syntax for unusual numeric tokens can differ from Python. Use unique headers and standard decimal or scientific notation. Reserve summaries retain the legacy condition and sample ID grouping. To keep reserve measurements from independent replicates separate, use distinct sample IDs or separate reserve tables.
 
+## Julia library entry points
+
+The Julia package also exposes direct table functions such as `validate_table`, `score_residence_table`, `summarize_reserve_table`, `decide_coupling_table` and `compare_endpoint_models`. They call the analytical core without starting a service. Julia returns named tuples carrying the same measurement, grouping and provenance fields used by the CLI and service. `score_records_window_sensitivity` reports the estimated curves for eligible groups, and `write_json_report` writes a serializable result.
+
 ## Exact residence scores
 
 ```julia
@@ -148,4 +152,4 @@ The Lean rules formalize branch precedence, abstention above the width limit, al
 
 ## Release and manuscript integration
 
-An eventual release asset can carry both capsule trees, toolchain versions, reference archive digest and verification instructions in a single ZIP on the existing v0.1.0 release. Identify the capsule commit separately from the scorer commit. The paper can retain its original analysis and figures, with one sentence under Data and resource availability linking to the verified capsule revision and identifying the exact mathematical scope of the Lean results. The capsule work should not change the estimates or turn finite fixture agreement into a claim of formal verification of Python or Julia.
+The capsule snapshots accompany the manuscript reproduction archive on the existing [GitHub v0.1.0 release](https://github.com/renatosocodato/rhodyn/releases/tag/v0.1.0) and [Zenodo DOI series](https://doi.org/10.5281/zenodo.21036615). The archive identifies the capsule commit separately from the archived Python scorer. Data and resource availability in the manuscript cites the archive and scopes the proofs to the discrete mathematical model.
