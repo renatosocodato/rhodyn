@@ -68,6 +68,10 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             exact_duration = [round(BigInt, s.residence_fraction * scale) for s in exact_scores]
             @test exact_duration == round.(BigInt, duration .* scale)
             @test [s.max_signal for s in exact_scores] == Rational{BigInt}.(peak)
+            @test RhoDyn.cutoff_sets(exact_duration, places) == a
+            @test RhoDyn.cutoff_sets([s.max_signal for s in exact_scores], places) == b
+            @test (sum(a.fixed), sum(a.tied), a.slots) ==
+                (dataset == "erk" ? (44, 2, 1) : (74, 286, 16))
             @test joint_exchange_bounds(exact_duration, [s.max_signal for s in exact_scores], places) ==
                 joint_exchange_bounds(duration, peak, places)
             certificate = cutoff_stability(exact_duration .// scale, duration, places)
@@ -387,4 +391,17 @@ end
     @test cutoff_stability([1, 1], [1, 1], 2).stable
     @test_throws ArgumentError cutoff_stability([1, 2], [1], 1)
     @test_throws ArgumentError cutoff_stability([1], [Inf], 1)
+end
+
+@testset "Cutoff classes at the observed ranking precision" begin
+    exact = [5, 4, 3, 3, 1]
+    expected = RhoDyn.cutoff_sets(exact, 3)
+    @test expected == (; fixed=[true, true, false, false, false],
+                        tied=[false, false, true, true, false], slots=1)
+    @test RhoDyn.cutoff_sets([4.0, 5.0, 3.0, 3.0, 1.0], 3) == expected
+    @test RhoDyn.cutoff_sets([5.0, 4.0, 3.0, prevfloat(3.0), 1.0], 3) != expected
+    large = Int64(1) << 54
+    values = [large + 1, large, large - 8]
+    @test count(RhoDyn.cutoff_sets(values, 1).tied) == 1
+    @test count(RhoDyn.cutoff_sets(Float64.(values), 1).tied) == 2
 end

@@ -92,6 +92,75 @@ theorem envelope_membership_unique (roster : List α) (selected candidate : α �
   separated_cutoff_unique roster selected candidate score
     (envelope_cutoff roster selected lower upper score bounded gap) ranked size
 
+/-- All scores above the cutoff must be selected. Ties at the cutoff can
+    fill the remaining slots. -/
+def CutoffMembership (roster : List α) (selected : α → Bool)
+    (score : α → Int) (cutoff : Int) (size : Nat) : Prop :=
+  selectedCount selected roster = size ∧
+  ∀ a ∈ roster, (cutoff < score a → selected a = true) ∧
+    (selected a = true → cutoff ≤ score a)
+
+/-- Comparisons to the two cutoff scores determine the same classes by
+    identity, even when some identities tie across the selection boundary. -/
+theorem cutoff_classes_agree (roster : List α) (first second : α → Int)
+    (c d : Int)
+    (compare : ∀ a ∈ roster, (first a ≤ c ↔ second a ≤ d) ∧
+      (c ≤ first a ↔ d ≤ second a)) :
+    roster.filter (fun a => decide (c < first a)) =
+      roster.filter (fun a => decide (d < second a)) ∧
+    roster.filter (fun a => decide (first a = c)) =
+      roster.filter (fun a => decide (second a = d)) := by
+  constructor
+  · apply List.filter_congr
+    intro a ha
+    have order := (compare a ha).1
+    have above : c < first a ↔ d < second a := by omega
+    simp [above]
+  · apply List.filter_congr
+    intro a ha
+    have ⟨le, ge⟩ := compare a ha
+    have tied : first a = c ↔ second a = d := by omega
+    simp [tied]
+
+/-- A valid cutoff contains the requested rank in the block of equal scores.
+    This condition excludes arbitrary thresholds and propagates across score
+    representations whenever the cutoff classes agree. -/
+def CutoffContainsRank (roster : List α) (score : α → Int) (cutoff : Int)
+    (size : Nat) : Prop :=
+  let above := selectedCount (fun a => decide (cutoff < score a)) roster
+  let tied := selectedCount (fun a => decide (score a = cutoff)) roster
+  above < size ∧ size ≤ above + tied
+
+theorem cutoff_rank_agrees (roster : List α) (first second : α → Int)
+    (c d : Int) (size : Nat)
+    (compare : ∀ a ∈ roster, (first a ≤ c ↔ second a ≤ d) ∧
+      (c ≤ first a ↔ d ≤ second a)) :
+    CutoffContainsRank roster first c size ↔ CutoffContainsRank roster second d size := by
+  obtain ⟨above, tied⟩ := cutoff_classes_agree roster first second c d compare
+  simp only [CutoffContainsRank, selectedCount, above, tied]
+
+/-- With the same classes and list size, both score representations admit
+    the same selections, even if a tie leaves several selections possible. -/
+theorem cutoff_membership_agrees (roster : List α) (selected : α → Bool)
+    (first second : α → Int) (c d : Int) (size : Nat)
+    (compare : ∀ a ∈ roster, (first a ≤ c ↔ second a ≤ d) ∧
+      (c ≤ first a ↔ d ≤ second a)) :
+    CutoffMembership roster selected first c size ↔
+      CutoffMembership roster selected second d size := by
+  unfold CutoffMembership
+  apply and_congr_right
+  intro _
+  constructor <;> intro ranked a ha
+  · obtain ⟨le, ge⟩ := compare a ha
+    exact ⟨fun above => (ranked a ha).1 (by omega),
+      fun chosen => ge.mp ((ranked a ha).2 chosen)⟩
+  · obtain ⟨le, ge⟩ := compare a ha
+    exact ⟨fun above => (ranked a ha).1 (by omega),
+      fun chosen => ge.mpr ((ranked a ha).2 chosen)⟩
+
+#print axioms cutoff_classes_agree
+#print axioms cutoff_rank_agrees
+#print axioms cutoff_membership_agrees
 #print axioms separated_cutoff_unique
 #print axioms envelope_membership_unique
 end RhoDyn
