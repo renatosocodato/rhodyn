@@ -83,12 +83,12 @@ Set `RHODYN_LEAN_RANK_KEYS=/tmp/rhodyn-ranking-keys.tsv` when running the Julia 
 
 ### Reproduce the ERK comparisons within each recording
 
-The separate recording replay checks the three original mixed-dose recordings and five additional recordings. In each recording it uses a top-quarter list and compares residence with both peak and normalised trapezoid area. The scorer reconstructs the deposited 3.5-minute grid and the four-decimal signal lattice. It checks the full 2.5–83 min window, keeps the exploratory 27–83 min window separate, and verifies the 83 min counts from rankings scored through 79.5 min in the five additional recordings. The reference table transcribes Figure 2C–E and Table S3 of the [rc5 manuscript companion](https://doi.org/10.5281/zenodo.25202794). The exporter verifies the [original Figure_3.zip](https://zenodo.org/records/5836623/files/Figure_3.zip) by SHA-256 and compares all original-cell samples with the frozen rc5 files.
+The separate recording replay checks the three original mixed-dose recordings and five additional recordings. In each recording it uses a top-quarter list and compares residence with both peak and normalised trapezoid area. The scorer reconstructs the deposited 3.5-minute grid and the four-decimal signal lattice. It checks the full 2.5–83 min window, keeps the exploratory 27–83 min window separate, and verifies the 83 min counts from rankings scored through 79.5 min in the five additional recordings. The reference table transcribes Figure 2C–E and Table S3 of the [rc5 manuscript companion](https://doi.org/10.5281/zenodo.25202794). The Julia exporter verifies the [original Figure_3.zip](https://zenodo.org/records/5836623/files/Figure_3.zip) by SHA-256 and compares all original-cell samples with the frozen rc5 files.
 
 Julia computes normalised trapezoid area as an exact rational, including both endpoint samples. Lean proves that, for matched positive cadence and number of intervals, its ordering is the ordering of the integer sum of adjacent endpoint heights. With a unique comparator cutoff, Lean constructs an admissible list for every reported exchange count. These checks reproduce the within-recording selections. Each ligand appears in specific recordings and dates.
 
 ```sh
-python3 capsules/shared/export_erk_recordings.py /path/to/Figure_3.zip /path/to/rhodyn-jcs-tools-resources-rc5 /tmp/erk-recordings.tsv
+julia --startup-file=no --project=capsules/julia capsules/julia/bin/erk-recordings.jl /path/to/Figure_3.zip /path/to/rhodyn-jcs-tools-resources-rc5 capsules/shared/erk-recordings-reference.tsv /tmp/erk-recordings.tsv
 julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordings.jl /tmp/erk-recordings.tsv capsules/shared/erk-recordings-reference.tsv
 (cd capsules/lean && lake env lean --run CheckERKRecordings.lean /tmp/erk-recordings.tsv ../shared/erk-recordings-reference.tsv)
 ```
@@ -100,7 +100,7 @@ The RhoA replay starts with the archived ratio table and flags, normalises each 
 For the declared ±0.0005 peak-score sensitivity, Lean proves that a proposed top list is feasible exactly when every selected upper bound is at least every excluded lower bound. The replay holds residence fixed and checks the two feasible peak lists at the two reference thresholds. The uncertainty box concerns the reported normalised peaks. It represents a sensitivity calculation on recorded trajectories. The [frozen reproduction companion](https://doi.org/10.5281/zenodo.25232125) supplies the raw-ratio table and the R reference outputs. The [source worksheet](https://doi.org/10.5281/zenodo.19796406) is deposited independently.
 
 ```sh
-python3 capsules/shared/export_rhoa_replay.py /path/to/RhoDyn-rc5-reproduction-20261215-verified-rankings.zip /tmp/rhoa-fixtures
+julia --startup-file=no --project=capsules/julia capsules/julia/bin/rhoa-fixtures.jl /path/to/RhoDyn-rc5-reproduction-20261215-verified-rankings.zip /tmp/rhoa-fixtures
 julia --startup-file=no --project=capsules/julia capsules/julia/test/rhoa_replay.jl /tmp/rhoa-fixtures
 (cd capsules/lean && lake env lean --run CheckRhoA.lean /tmp/rhoa-fixtures)
 ```
