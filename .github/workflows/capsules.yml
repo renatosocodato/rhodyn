@@ -44,15 +44,20 @@ jobs:
       - name: Fetch and score the deposited ERK recordings
         run: |
           curl --retry 3 --retry-all-errors --max-time 180 -fLsS https://zenodo.org/api/records/5836623/files/Figure_3.zip/content -o /tmp/rhodyn-figure-3.zip
-          python3 capsules/shared/export_erk_recordings.py /tmp/rhodyn-figure-3.zip /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-erk-recordings.tsv
+          python3 capsules/shared/export_erk_recordings.py /tmp/rhodyn-figure-3.zip /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-erk-oracle.tsv
+          julia --startup-file=no --project=capsules/julia capsules/julia/bin/erk-recordings.jl /tmp/rhodyn-figure-3.zip /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 capsules/shared/erk-recordings-reference.tsv /tmp/rhodyn-erk-recordings.tsv
+          cmp /tmp/rhodyn-erk-oracle.tsv /tmp/rhodyn-erk-recordings.tsv
           julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordings.jl /tmp/rhodyn-erk-recordings.tsv capsules/shared/erk-recordings-reference.tsv
       - name: Replay the archived Raichu-RhoA experiment in Julia
         run: |
           curl --retry 3 --max-time 120 -fLsS https://github.com/renatosocodato/rhodyn/releases/download/v0.1.0/RhoDyn-rc5-reproduction-20261215-verified-rankings.zip -o /tmp/rhodyn-rhoa-archive.zip
-          python3 capsules/shared/export_rhoa_replay.py /tmp/rhodyn-rhoa-archive.zip /tmp/rhodyn-rhoa-fixtures
+          python3 capsules/shared/export_rhoa_replay.py /tmp/rhodyn-rhoa-archive.zip /tmp/rhodyn-rhoa-oracle
+          julia --startup-file=no --project=capsules/julia capsules/julia/bin/rhoa-fixtures.jl /tmp/rhodyn-rhoa-archive.zip /tmp/rhodyn-rhoa-fixtures
+          diff -r /tmp/rhodyn-rhoa-oracle /tmp/rhodyn-rhoa-fixtures
           julia --startup-file=no --project=capsules/julia capsules/julia/test/rhoa_replay.jl /tmp/rhodyn-rhoa-fixtures
           julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay.jl
           julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_workbooks.jl
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/archive_decimals.jl
       - name: Replay division endpoint counts from the pinned CSVs
         run: |
           source=/tmp/rhodyn-division-source

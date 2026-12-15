@@ -22,3 +22,4 @@ import RhoDyn.Trapezoid
 import RhoDyn.IndexedResidence
 import RhoDyn.Quantile
 import RhoDyn.SparseWorksheet
+import RhoDyn.DecimalLattice
