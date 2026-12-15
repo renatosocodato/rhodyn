@@ -415,7 +415,15 @@ def render_review_figures(rows: list[dict[str, str]]) -> list[Path]:
             _draw_panel_card(fig.add_axes([x, y, w, h]), row)
         for fmt in RENDER_FORMATS:
             path = outdir / f"{fig_id}.{fmt}"
-            fig.savefig(path, format=fmt, bbox_inches="tight", facecolor="white", metadata={"Creator": "RhoDyn Stage 10.14 review renderer"})
+            # Leave room for raster rounding at the 18-pixel QC margin.
+            fig.savefig(
+                path,
+                format=fmt,
+                bbox_inches="tight",
+                pad_inches=0.12,
+                facecolor="white",
+                metadata={"Creator": "RhoDyn Stage 10.14 review renderer"},
+            )
             if fmt == "svg":
                 _normalize_svg(path)
             produced.append(path)
