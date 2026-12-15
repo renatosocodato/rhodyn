@@ -23,9 +23,8 @@ class ReleaseCheckTests(TestCase):
         result = subprocess.run(
             [sys.executable, "scripts/check_release.py"],
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True,
+            capture_output=True,
         )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         payload = json.loads(result.stdout)
         self.assertEqual(payload["status"], "pass")
