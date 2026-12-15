@@ -152,6 +152,8 @@ julia --startup-file=no --project=capsules/julia capsules/julia/test/division_re
 
 ## Optional diagnostic plots
 
+Run `julia --project=capsules/julia capsules/julia/bin/rhodyn.jl extras` to see the optional plotting group. The JSON reports whether CairoMakie is discoverable on the current load path and whether the extension is loaded in that Julia process. The command leaves the environment untouched.
+
 Use the locked environment in `capsules/julia/diagnostics` to load RhoDyn and CairoMakie together. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
 
 ```julia

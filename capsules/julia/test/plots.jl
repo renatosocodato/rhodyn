@@ -1,6 +1,13 @@
-using Test, RhoDyn, CairoMakie
+using Test, RhoDyn
+
+@test only(extra_plan()).discoverable
+@test !only(extra_plan()).loaded
+
+using CairoMakie
 
 @testset "Diagnostic plots" begin
+    plots = only(extra_plan())
+    @test plots.discoverable && plots.loaded
     records = [Observation("c", "r", "x", t, x) for (t,x) in [(2,0.2),(0,0.8),(1,1.1),(3,0.9)]]
     window = ResidenceWindow(0.7, 1e12)
     curve = window_sensitivity(records, [ResidenceWindow(0.6, 1.2), ResidenceWindow(0.9, 1.2)])

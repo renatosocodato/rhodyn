@@ -8,6 +8,7 @@ const COMMAND_OPTIONS = Dict(
     "compare"=>("parameters",),
     "simulate"=>("duration","dt"),
     "paper-case-study"=>("data-root",),
+    "extras"=>(),
     "ctc-to-trajectory"=>("lineage","signal","condition","replicate","output"),
     "ctc-lineage-to-trajectory"=>("signal","condition","replicate","max-tracks","output"),
     "sensitivity"=>("low-min","low-max","high-min","high-max","steps","min-residence-fraction","signal-column"),
@@ -16,7 +17,7 @@ const CLI_HELP = """rhodyn.jl COMMAND [CSV] [--option VALUE]
 
 Commands: validate, score-residence, shortlist, decide-coupling,
           summarize-reserve, compare, simulate, sensitivity, export-markdown,
-          ctc-to-trajectory, ctc-lineage-to-trajectory, paper-case-study
+          ctc-to-trajectory, ctc-lineage-to-trajectory, paper-case-study, extras
 
 Examples:
   score-residence tracks.csv --low 0.7623 --high 1e12
@@ -51,7 +52,7 @@ function cli_arguments(command, args)
         end
         i += 1
     end
-    length(positional) == (command in ("simulate", "paper-case-study") ? 0 : 1) ||
+    length(positional) == (command in ("simulate", "paper-case-study", "extras") ? 0 : 1) ||
         throw(ArgumentError("wrong number of input files"))
     return isempty(positional) ? "" : only(positional),options
 end
@@ -250,6 +251,10 @@ function run_cli(args=ARGS; output=stdout)
             result=ctc_cli(command,path,options)
             emit_json(output,result)
             return result.status=="pass" ? 0 : 1
+        end
+        if command=="extras"
+            emit_json(output,(;status="pass",extras=extra_plan()))
+            return 0
         end
         if command=="paper-case-study"
             root=get(options,"data-root","")
