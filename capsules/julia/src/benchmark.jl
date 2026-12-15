@@ -43,7 +43,7 @@ function leave_one_out_centroid(features,labels)
     end
 end
 
-function synthetic_benchmark(per_regime)
+function synthetic_benchmark(per_regime; classifier=:centroid)
     cases=synthetic_benchmark_cases(per_regime)
     features=[trajectory_features(c.case_id,c.records) for c in cases]
     residence=[score_trace(c.records,SYNTHETIC_WINDOW) for c in cases]
@@ -61,11 +61,18 @@ function synthetic_benchmark(per_regime)
             segment_count=length(r.segments),f.peak,f.endpoint,f.mean_signal,f.auc_per_time,c.uncertainty_width))
     end
     vectors = [[getproperty(f,key) for key in BENCHMARK_FEATURES] for f in features]
-    predictions=leave_one_out_centroid(vectors,getproperty.(cases,:truth_call))
-    for (c,prediction) in zip(cases,predictions)
-        push!(rows,benchmark_call(c,"nearest_centroid_feature_classifier","scikit_learn_feature_classifier",
-            prediction,Int(prediction==c.truth_call);direct_package="sklearn",
-            implementation="julia_nearest_centroid",
+    labels = getproperty.(cases, :truth_call)
+    if classifier == :forest
+        predictions = [fit_benchmark_forest_fold(vectors, labels, i).label for i in eachindex(cases)]
+        method, family, implementation = "native_random_forest_LOOCV", "random_forest_feature_classifier", "julia_native_random_forest"
+    else
+        predictions = leave_one_out_centroid(vectors, labels)
+        method, family, implementation = "nearest_centroid_feature_classifier", "scikit_learn_feature_classifier", "julia_nearest_centroid"
+    end
+    for (case, prediction) in zip(cases, predictions)
+        direct_package = classifier == :forest ? "" : "sklearn"
+        push!(rows, benchmark_call(case, method, family, prediction, Int(prediction == case.truth_call);
+            direct_package, implementation,
             interpretation_boundary="Classifier agreement describes recovery of the supplied synthetic labels."))
     end
     return rows,feature_rows
@@ -130,14 +137,17 @@ function public_benchmark(path,dataset,threshold)
 end
 
 """
-    replay_named_benchmark(drg_path, erk_path; per_regime=12)
+    replay_named_benchmark(drg_path, erk_path; per_regime=12, classifier=:centroid)
 
-Replay deterministic feature comparators and the nearest-centroid fallback of the
-archived benchmark. Observed traces provide ranking comparisons. Only synthetic
-cases have labels. This native replay uses no Python packages.
+Replay deterministic feature comparators on the archived benchmark.
+The default classifier is the nearest-centroid fallback. Set
+`classifier=:forest` for the native leave-one-out random forest.
+Observed traces provide ranking comparisons. Only synthetic cases have labels.
 """
-function replay_named_benchmark(drg_path::AbstractString,erk_path::AbstractString;per_regime::Int=12)
-    cases,features=synthetic_benchmark(per_regime)
+function replay_named_benchmark(drg_path::AbstractString, erk_path::AbstractString;
+                                per_regime::Int=12, classifier::Symbol=:centroid)
+    classifier in (:centroid, :forest) || throw(ArgumentError("classifier must be :centroid or :forest"))
+    cases,features=synthetic_benchmark(per_regime; classifier)
     accuracy=summarize_benchmark_accuracy(cases)
     public_rows=[public_benchmark(drg_path,"drg_calcium",10.0);public_benchmark(erk_path,"erk_gpcr",0.7623)]
     return (;cases,features,accuracy,public_rows)

@@ -26,3 +26,4 @@ import RhoDyn.DecimalLattice
 import RhoDyn.WeightedChannel
 import RhoDyn.ReactionConservation
 import RhoDyn.ObservedPassage
+import RhoDyn.Forest

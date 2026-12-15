@@ -252,7 +252,11 @@ julia --project=capsules/julia capsules/julia/bin/rhodyn-benchmark.jl \
 python3 capsules/shared/check_named_benchmark.py /path/to/rhodyn-jcs-tools-resources-rc5
 ```
 
-The runner writes the individual synthetic calls, synthetic feature values, their accuracy counts, and the 18 public overlap rows. It uses the archived nearest-centroid fallback and deterministic proxies, without importing optional Python classifiers. Public cutoff ties retain first trajectory order in the source files. The retrospective public comparison reports overlap and discordance among selections. Synthetic labels come from the trace generator. Only the RhoDyn decision takes the assigned uncertainty width, so the accuracy counts describe those benchmark inputs.
+The runner writes the individual synthetic calls, synthetic feature values, their accuracy counts, and the 18 public overlap rows. The default compares the archived nearest-centroid fallback and deterministic proxies. Pass `--forest` as the fourth argument to fit the optional leave-one-out random forest in Julia. The library equivalent is `replay_named_benchmark(drg_path, erk_path; classifier=:forest)`.
+
+For the 36 frozen synthetic cases, the forest verification compares all 2,880 fitted trees, their held-out leaves, unrounded class probabilities and predictions with the NumPy 2.3.5 and scikit-learn 1.8.0 reference. The native implementation handles the benchmark's finite nine-feature vectors and fixed forest parameters. The exact fingerprint is in `capsules/shared/forest-oracle.sha256`. The reference can be regenerated with `python3 capsules/shared/export_forest_oracle.py /path/to/rc5`. The Lean specification proves that path agreement preserves a fitted tree's leaf value and that changing an excluded row preserves the ordered training list. The fingerprint verifies tree fitting and floating-point aggregation on the archived cases. These 36 traces yield 26 distinct feature vectors at forest precision. Their leave-one-out agreement measures software reproduction on the synthetic cases.
+
+Public cutoff ties retain first trajectory order in the source files. The retrospective public comparison reports overlap and discordance among selections. Synthetic labels come from the trace generator. Only the RhoDyn decision takes the assigned uncertainty width, so the accuracy counts describe those benchmark inputs.
 
 ## Release and manuscript integration
 

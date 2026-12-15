@@ -41,6 +41,7 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/test/library.jl
           python3 capsules/shared/check_retention.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
           python3 capsules/shared/check_named_benchmark.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/benchmark_forest.jl
       - name: Fetch and score the deposited ERK recordings
         run: |
           curl --retry 3 --retry-all-errors --max-time 180 -fLsS https://zenodo.org/api/records/5836623/files/Figure_3.zip/content -o /tmp/rhodyn-figure-3.zip
