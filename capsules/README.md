@@ -234,6 +234,8 @@ The Lean model proves that the direct reaction selector finds the first positive
 
 Lean also proves linear conservation for sequences of exact integer reaction updates when each change has zero weighted total. A component stays nonnegative if its current stock covers the signed change from the sampled firing count. A fixed leap can conserve a total while producing a negative component. The time-grid and reserve proofs apply to exact ticks and scaled integers.
 
+For threshold passage, the exact model returns the first sample satisfying the inclusive threshold in acquisition order. The first sample can already satisfy the criterion. Relaxing the criterion can only keep or advance the sample index. Applying the same positive integer gain and integer offset exactly to signals and threshold preserves the returned time. Binary64 rounding can alter this result, as the numerical boundary test shows.
+
 ## Baseline and decision checks
 
 The numerical parity tests compare every exposed feature and all eleven decision calls on 540 public trajectories plus five edge cases. They also compare 20 cases covering threshold equality, uncertainty, equivalence and model ranking. The named feature-family proxies run their declared formulas in Julia. Package labels record the comparator family. The tests make no claim to run SciPy, catch22, tsfresh, sktime, ruptures, or hmmlearn, and the proxy metadata records that it did not call an external package.
