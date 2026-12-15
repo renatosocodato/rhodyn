@@ -76,7 +76,8 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
                     push!(certification_rows, join((dataset, score.condition, score.replicate,
                         score.cell_id, lattice.low, lattice.high, lattice.time_scale, lattice.signal_scale,
                         join(lattice.ticks, ','),
-                        join(lattice.signals, ','), numerator(fraction), denominator(fraction), key), '\t'))
+                        join(lattice.signals, ','), numerator(fraction), denominator(fraction),
+                        numerator(exact_score.max_signal), denominator(exact_score.max_signal), key), '\t'))
                 end
             end
             @test exact_duration == round.(BigInt, duration .* scale)

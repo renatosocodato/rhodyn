@@ -42,11 +42,12 @@ jobs:
       - name: Verify the binary64 lattice and Julia residence keys in Lean
         working-directory: capsules/lean
         run: |
-          reference=/tmp/rhodyn-fixtures/binary64-input.tsv
+          fixtures=/tmp/rhodyn-fixtures
+          reference="$fixtures/binary64-input.tsv"
           keys=/tmp/rhodyn-ranking-keys.tsv
-          lake env lean --run CheckRankingKeys.lean "$reference" "$keys"
+          lake env lean --run CheckRankingKeys.lean "$reference" "$keys" "$fixtures"
           awk 'BEGIN { FS=OFS="\t" } NR==1 { $NF=$NF+1 } { print }' "$keys" > /tmp/rhodyn-wrong-key.tsv
-          if lake env lean --run CheckRankingKeys.lean "$reference" /tmp/rhodyn-wrong-key.tsv > /tmp/rhodyn-wrong-key.log 2>&1; then
+          if lake env lean --run CheckRankingKeys.lean "$reference" /tmp/rhodyn-wrong-key.tsv "$fixtures" > /tmp/rhodyn-wrong-key.log 2>&1; then
             echo "The ranking-key check accepted a modified key"
             exit 1
           fi
@@ -63,11 +64,36 @@ jobs:
           lines[1] = "\t".join(fields)
           Path(sys.argv[2]).write_text("\n".join(lines) + "\n")
           PYTHON
-          if lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-wrong-signal.tsv "$keys" > /tmp/rhodyn-wrong-signal.log 2>&1; then
+          if lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-wrong-signal.tsv "$keys" "$fixtures" > /tmp/rhodyn-wrong-signal.log 2>&1; then
             echo "The lattice check accepted a changed terminal signal"
             exit 1
           fi
           grep -F 'signal lattice disagrees' /tmp/rhodyn-wrong-signal.log
+          wrong_membership=$(mktemp -d)
+          cp "$fixtures/"*-membership.tsv "$fixtures/"*-discordance.tsv "$wrong_membership/"
+          python3 - "$keys" "$wrong_membership/drg-membership.tsv" <<'PYTHON'
+          from pathlib import Path
+          import sys
+
+          keys, membership = map(Path, sys.argv[1:])
+          zero = set()
+          for line in keys.read_text().splitlines():
+              fields = line.split("\t")
+              if fields[0] == "drg" and fields[-1] == "0":
+                  zero.add(tuple(fields[1:4]))
+          lines = membership.read_text().splitlines()
+          rows = [line.split("\t") for line in lines[1:]]
+          absent = sorted(zero - {tuple(row[:3]) for row in rows})
+          replace = next(i for i, row in enumerate(rows)
+                         if row[-2:] == ["0", "1"] and tuple(row[:3]) in zero)
+          rows[replace][:3] = absent[0]
+          membership.write_text("\n".join([lines[0], *("\t".join(row) for row in rows)]) + "\n")
+          PYTHON
+          if lake env lean --run CheckRankingKeys.lean "$reference" "$keys" "$wrong_membership" > /tmp/rhodyn-wrong-membership.log 2>&1; then
+            echo "The shortlist check accepted a swapped tied identity"
+            exit 1
+          fi
+          grep -F 'shortlist membership disagrees' /tmp/rhodyn-wrong-membership.log
   julia-plots:
     runs-on: ubuntu-latest
     steps:

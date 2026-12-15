@@ -15,3 +15,5 @@ import RhoDyn.Bundle
 import RhoDyn.Retention
 import RhoDyn.Rounding
 import RhoDyn.Binary64
+import RhoDyn.Peak
+import RhoDyn.ArchivedCutoffs

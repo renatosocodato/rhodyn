@@ -163,4 +163,49 @@ theorem cutoff_membership_agrees (roster : List α) (selected : α → Bool)
 #print axioms cutoff_membership_agrees
 #print axioms separated_cutoff_unique
 #print axioms envelope_membership_unique
+private theorem cutoff_partition_count (roster : List α) (score : α → Int) (cutoff : Int) :
+    selectedCount (fun a => decide (cutoff < score a)) roster +
+      selectedCount (fun a => decide (score a = cutoff)) roster =
+        selectedCount (fun a => decide (cutoff ≤ score a)) roster := by
+  induction roster with
+  | nil => rfl
+  | cons a xs ih =>
+    rcases Int.lt_trichotomy (score a) cutoff with lt | eq | gt
+    · have h₁ : ¬ cutoff < score a := by omega
+      have h₂ : score a ≠ cutoff := by omega
+      have h₃ : ¬ cutoff ≤ score a := by omega
+      simp [selectedCount, h₁, h₂, h₃] at ih ⊢
+      omega
+    · simp [selectedCount, eq] at ih ⊢
+      omega
+    · have h₁ : cutoff ≤ score a := by omega
+      have h₂ : score a ≠ cutoff := by omega
+      simp [selectedCount, gt, h₁, h₂] at ih ⊢
+      omega
+
+private theorem cutoff_values_ordered (roster : List α) (score : α → Int)
+    (first second : Int) (size : Nat)
+    (left : CutoffContainsRank roster score first size)
+    (right : CutoffContainsRank roster score second size) :
+    second ≤ first := by
+  by_cases order : second ≤ first
+  · exact order
+  · have contained := filter_count_mono roster
+        (fun a => decide (second ≤ score a)) (fun a => decide (first < score a))
+        (fun a _ member => by
+          have lower := of_decide_eq_true member
+          exact decide_eq_true (by omega))
+    simp only [CutoffContainsRank] at left right
+    rw [cutoff_partition_count] at right
+    omega
+
+/-- A rank can belong to only one score class, even when many identities tie. -/
+theorem rank_cutoff_value_unique (roster : List α) (score : α → Int)
+    (first second : Int) (size : Nat)
+    (left : CutoffContainsRank roster score first size)
+    (right : CutoffContainsRank roster score second size) : first = second :=
+  Int.le_antisymm (cutoff_values_ordered roster score second first size right left)
+    (cutoff_values_ordered roster score first second size left right)
+
+#print axioms rank_cutoff_value_unique
 end RhoDyn
