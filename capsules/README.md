@@ -73,6 +73,10 @@ Use `cutoff_stability(exact_scores, approximate_scores, size)` on aligned scores
 
 Lean also proves that agreement in comparisons with the respective cutoff scores preserves the identities above and tied at the cutoff, the rank covered by the tie block, and every admissible fixed-size membership. The Julia tests compare these classes directly on the same roster, using exact rational integration of the stored samples followed by six-decimal rounding and the native binary64 score path. Both residence and peak cutoff classes agree on the archived cohorts. ERK has 44 trajectories above the residence cutoff and two tied for one slot. DRG has 74 above and 286 tied for 16 slots. These checks cover the archived score representations at the stated precision. The strict-separation certificate addresses a different question about possible changes to the scores.
 
+The ranking-key check passes each exact Julia residence fraction and its reported integer key to Lean. Lean applies the six-decimal scale and recomputes the key by rounding to the nearest integer, choosing the even key at a midpoint. The proofs characterize the unique nearest key with midpoint parity and establish minimum distance over all nonnegative integer keys. The cross-language check verifies the rounding calculation for the supplied fractions from all 540 archived ERK and DRG trajectories.
+
+Set `RHODYN_LEAN_RANK_KEYS=/tmp/rhodyn-ranking-keys.tsv` when running the Julia fixture tests, then run `lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-ranking-keys.tsv` from the Lean directory after building.
+
 ## Optional diagnostic plots
 
 Use the locked environment in `capsules/julia/diagnostics` to load RhoDyn and CairoMakie together. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.

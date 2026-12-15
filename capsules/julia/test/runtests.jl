@@ -29,6 +29,8 @@ rows(folder, dataset, kind) = split.(readlines(joinpath(folder,"$dataset-$kind.t
 if haskey(ENV,"RHODYN_RC5_FIXTURES")
     @testset "Frozen rc5 public cohorts" begin
         folder = ENV["RHODYN_RC5_FIXTURES"]
+        lean_rows = get(ENV, "RHODYN_LEAN_RANK_KEYS", nothing)
+        certification_rows = String[]
         for (dataset, lower, count) in (("erk", .7623, 180), ("drg", 10, 360))
             data = [Observation(r[1],r[2],r[3],parse(Float64,r[4]),parse(Float64,r[5])) for r in rows(folder,dataset,"input")]
             scores, excluded = score_records(data, ResidenceWindow(lower,1e12))
@@ -66,6 +68,13 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             exact_scores = [score_exact_trace(getproperty.(trace, :time), getproperty.(trace, :signal), lower, 1e12)
                             for trace in (groups[(s.condition, s.replicate, s.cell_id)] for s in scores)]
             exact_duration = [round(BigInt, s.residence_fraction * scale) for s in exact_scores]
+            if lean_rows !== nothing
+                for (score, exact_score, key) in zip(scores, exact_scores, exact_duration)
+                    fraction = exact_score.residence_fraction
+                    push!(certification_rows, join((dataset, score.condition, score.replicate,
+                        score.cell_id, numerator(fraction), denominator(fraction), key), '\t'))
+                end
+            end
             @test exact_duration == round.(BigInt, duration .* scale)
             @test [s.max_signal for s in exact_scores] == Rational{BigInt}.(peak)
             @test RhoDyn.cutoff_sets(exact_duration, places) == a
@@ -87,6 +96,9 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
                 @test capacity == (1, 1, 0, 1, 0, 2, 0, 33, 10)
                 @test joint_exchange_bounds(duration, peak, places) == (minimum=11, maximum=11)
             end
+        end
+        if lean_rows !== nothing
+            write(lean_rows, join(certification_rows, "\n") * "\n")
         end
     end
 end
