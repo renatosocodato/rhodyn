@@ -34,6 +34,7 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/test/storage.jl
           julia --startup-file=no --project=capsules/julia capsules/julia/test/library.jl
           python3 capsules/shared/check_retention.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
+          python3 capsules/shared/check_named_benchmark.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
   julia-plots:
     runs-on: ubuntu-latest
     steps:

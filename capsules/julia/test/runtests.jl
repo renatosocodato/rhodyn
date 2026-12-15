@@ -362,3 +362,14 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
         end
     end
 end
+
+
+@testset "Benchmark rank and classifier tie rules" begin
+    for (n,k) in [(1,1),(2,1),(6,2),(10,2),(14,4)]
+        @test RhoDyn.top_benchmark_quartile(ones(n)) == Set(1:k)
+    end
+    @test RhoDyn.top_benchmark_quartile([0.0,9.0,8.0,8.0,2.0,1.0]) == Set([2,3])
+    @test RhoDyn.top_benchmark_quartile([-0.0,0.0,0.0,0.0]) == Set([1])
+    @test_throws ArgumentError RhoDyn.top_benchmark_quartile([NaN,0])
+    @test RhoDyn.leave_one_out_centroid([[0.0],[-1.0],[1.0]],["held","first","second"])[1]=="first"
+end
