@@ -38,6 +38,11 @@ end
     forest = filter(row -> row.method == "native_random_forest_LOOCV", rows)
     @test length(forest) == 36
     @test all(row -> row.correct == 1 && row.direct_package_used == 0 && isempty(row.direct_package), forest)
+
+    # Each small fold omits the only example of its held-out class.
+    tiny, _ = RhoDyn.synthetic_benchmark(1; classifier=:forest)
+    tiny_forest = filter(row -> row.method == "native_random_forest_LOOCV", tiny)
+    @test length(tiny_forest) == 3 && all(row -> row.correct == 0, tiny_forest)
 end
 
 @testset "Forest probability and comparison boundaries" begin

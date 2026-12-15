@@ -1,8 +1,7 @@
-# Native replay of the finite, nine-feature classifier in the frozen rc5
-# benchmark. The two random streams and split conventions are taken from the
-# scikit-learn 1.8.0 and NumPy 2.3.5 reference runs (scikit-learn BSD-3-Clause).
-# This implementation handles the benchmark's finite inputs and fixed tree
-# parameters. It is not a general scikit-learn estimator interface.
+# Native replay of the archived finite nine-feature classifier. NumPy's
+# legacy RandomState controls the ensemble seeds and bootstrap; the splitter
+# uses scikit-learn's xorshift feature draws. See capsules/THIRD_PARTY.md.
+# The pinned fingerprint covers the rc5 benchmark with its fixed tree parameters.
 
 mutable struct BenchmarkMersenne
     state::Vector{UInt32}
@@ -76,7 +75,7 @@ function forest_feature_split(data, labels, weights, counts, order, dim)
         left[labels[row]] += weights[row]
         a, b = data[row][dim], data[order[j+1]][dim]
         b > a + 1.0f-7 || continue
-        score = -weighted_gini(left) - weighted_gini(counts .- left)
+        score = -weighted_gini(counts .- left) - weighted_gini(left)
         if score > best
             best, boundary = score, Float64(a)/2 + Float64(b)/2
         end
