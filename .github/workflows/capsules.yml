@@ -36,6 +36,11 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/test/library.jl
           python3 capsules/shared/check_retention.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
           python3 capsules/shared/check_named_benchmark.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
+      - name: Fetch and score the deposited ERK recordings
+        run: |
+          curl --retry 3 -fLsS https://zenodo.org/api/records/5836623/files/Figure_3.zip/content -o /tmp/rhodyn-figure-3.zip
+          python3 capsules/shared/export_erk_recordings.py /tmp/rhodyn-figure-3.zip /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-erk-recordings.tsv
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordings.jl /tmp/rhodyn-erk-recordings.tsv capsules/shared/erk-recordings-reference.tsv
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: capsules/lean
@@ -94,6 +99,17 @@ jobs:
             exit 1
           fi
           grep -F 'shortlist membership disagrees' /tmp/rhodyn-wrong-membership.log
+      - name: Replay ERK recording bounds and terminal counts in Lean
+        working-directory: capsules/lean
+        run: |
+          reference=../shared/erk-recordings-reference.tsv
+          lake env lean --run CheckERKRecordings.lean /tmp/rhodyn-erk-recordings.tsv "$reference"
+          awk 'BEGIN { FS=OFS="\t" } NR==2 { $7=$7+1 } { print }' "$reference" > /tmp/rhodyn-wrong-erk-bound.tsv
+          if lake env lean --run CheckERKRecordings.lean /tmp/rhodyn-erk-recordings.tsv /tmp/rhodyn-wrong-erk-bound.tsv > /tmp/rhodyn-wrong-erk-bound.log 2>&1; then
+            echo "The ERK replay accepted an altered exchange bound"
+            exit 1
+          fi
+          grep -F 'exchange bounds disagree' /tmp/rhodyn-wrong-erk-bound.log
   julia-plots:
     runs-on: ubuntu-latest
     steps:

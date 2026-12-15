@@ -1,4 +1,4 @@
-export exact_trace_ticks, score_exact_trace
+export exact_trace_ticks, score_exact_trace, normalized_trapezoid_area
 
 const ExactTraceInput = Union{Integer,Rational,AbstractFloat}
 
@@ -13,6 +13,32 @@ function integer_scale(values)
     return integers, scale
 end
 
+function ordered_exact_samples(times, signals)
+    length(times) == length(signals) && length(times) >= 2 ||
+        throw(ArgumentError("exact scoring requires at least two aligned observations"))
+    time_values = exact_input.(times)
+    order = sortperm(time_values)
+    sorted = time_values[order]
+    all(>(0), diff(sorted)) || throw(ArgumentError("trajectory times must be unique"))
+    return sorted, exact_input.(signals[order])
+end
+
+"""
+    normalized_trapezoid_area(times, signals)
+
+Return the trapezoidal area divided by the observed duration as an exact
+rational, including both endpoint observations. Use rational inputs when
+times or signals must retain their deposited decimal values.
+"""
+function normalized_trapezoid_area(times::AbstractVector{<:ExactTraceInput},
+                                   signals::AbstractVector{<:ExactTraceInput})
+    time_values, signal_values = ordered_exact_samples(times, signals)
+    steps = diff(time_values)
+    doubled_area = sum(step * (signal_values[i] + signal_values[i + 1])
+                       for (i, step) in enumerate(steps))
+    return doubled_area / (2 * (last(time_values) - first(time_values)))
+end
+
 """
     exact_trace_ticks(times, signals, low, high)
 
@@ -23,17 +49,12 @@ stored binary values. Pass rational inputs to specify an exact decimal quantity.
 function exact_trace_ticks(times::AbstractVector{<:ExactTraceInput},
                            signals::AbstractVector{<:ExactTraceInput},
                            low::ExactTraceInput, high::ExactTraceInput)
-    length(times) == length(signals) && length(times) >= 2 ||
-        throw(ArgumentError("exact scoring requires at least two aligned observations"))
-    time_values = exact_input.(times)
+    sorted, signal_values = ordered_exact_samples(times, signals)
     window = (exact_input(low), exact_input(high))
     window[1] <= window[2] || throw(ArgumentError("window requires ordered endpoints"))
-    order = sortperm(time_values)
-    sorted = time_values[order]
-    all(>(0), diff(sorted)) || throw(ArgumentError("trajectory times must be unique"))
     origin = first(sorted)
     ticks, time_scale = integer_scale(sorted .- origin)
-    values, signal_scale = integer_scale([exact_input.(signals[order]); collect(window)])
+    values, signal_scale = integer_scale([signal_values; collect(window)])
     return (; ticks, signals=values[1:end-2], low=values[end-1], high=values[end],
             origin, time_scale, signal_scale)
 end

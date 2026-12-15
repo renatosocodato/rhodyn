@@ -18,3 +18,4 @@ import RhoDyn.Binary64
 import RhoDyn.Peak
 import RhoDyn.JointMembership
 import RhoDyn.ArchivedCutoffs
+import RhoDyn.Trapezoid
