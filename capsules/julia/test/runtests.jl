@@ -74,7 +74,8 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
                     lattice = exact_trace_ticks(getproperty.(trace, :time), getproperty.(trace, :signal), lower, 1e12)
                     fraction = exact_score.residence_fraction
                     push!(certification_rows, join((dataset, score.condition, score.replicate,
-                        score.cell_id, lattice.low, lattice.high, join(lattice.ticks, ','),
+                        score.cell_id, lattice.low, lattice.high, lattice.time_scale, lattice.signal_scale,
+                        join(lattice.ticks, ','),
                         join(lattice.signals, ','), numerator(fraction), denominator(fraction), key), '\t'))
                 end
             end

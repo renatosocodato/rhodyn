@@ -1,9 +1,11 @@
 """Export parity inputs and oracle results from the frozen rc5 archive."""
 import argparse
 import csv
+from collections import defaultdict
 import importlib.util
 import pathlib
 import sys
+import struct
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("rc5_source", type=pathlib.Path)
@@ -27,10 +29,25 @@ def write(name, columns, rows):
 def key(x):
     return x.condition, x.replicate, x.cell_id
 
+def binary64_word(value):
+    return int.from_bytes(struct.pack(">d", value), "big")
+
+binary64_rows = []
 for name, prefix, lower in (("erk", "erk_gpcr", .7623), ("drg", "drg_calcium", 10)):
     records, issues = read_trajectory_csv(root / "case_studies/stage7_public_signaling" /
                                          f"{prefix}_tidy_trajectories.csv")
     assert not issues
+    groups = defaultdict(list)
+    for record in records:
+        groups[key(record)].append((record.time, record.signal))
+    for identity, trace in sorted(groups.items()):
+        # Order numeric times before encoding words so that negative times sort correctly.
+        times, signals = zip(*sorted(trace, key=lambda sample: sample[0]))
+        binary64_rows.append((
+            name, *identity, binary64_word(lower), binary64_word(1e12),
+            ",".join(str(binary64_word(time)) for time in times),
+            ",".join(str(binary64_word(signal)) for signal in signals),
+        ))
     scores, excluded = score_records_with_exclusions(records, ResidenceWindow(lower, 1e12))
     assert not excluded
     write(f"{name}-input.tsv", ("condition", "replicate", "cell_id", "time", "signal"),
@@ -48,6 +65,9 @@ for name, prefix, lower in (("erk", "erk_gpcr", .7623), ("drg", "drg_calcium", 1
     write(f"{name}-discordance.tsv", ("deterministic", "minimum", "maximum"),
           ([rank["identifier_order_discordance"], rank["admissible_discordance_minimum"],
             rank["admissible_discordance_maximum"]],))
+
+write("binary64-input.tsv", ("cohort", "condition", "replicate", "cell_id", "low", "high", "times", "signals"),
+      binary64_rows)
 
 # Compare every recorded field, including the reserve update after updating Src.
 from rhodyn.models import ControllerParams, simulate_controller
@@ -84,7 +104,6 @@ for name, simulator, options, uniforms in (
 
 # These tiny images cover inline SHORT values, external strip tables,
 # integer label preservation, and both byte orders.
-import struct
 from rhodyn.ctc import read_uncompressed_grayscale_tiff, ctc_mask_to_feature_records
 
 

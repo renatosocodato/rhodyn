@@ -117,6 +117,29 @@ theorem affine_residence_rank_key (digits k b : Nat) (a c low high : Int)
   rw [r, t, Nat.mul_left_comm (10 ^ digits) k]
   exact round_ratio_scale _ _ _ durationPositive timePositive
 
+/-- Exact coordinatewise agreement after cross-scaling implies identical
+    residence keys on the two original lattices. Times start at a common
+    relative origin, and the signal windows must agree after rescaling. -/
+theorem matched_lattice_residence_key (digits leftTime rightTime : Nat)
+    (leftSignal rightSignal leftLow leftHigh rightLow rightHigh : Int)
+    (left right : List (Nat × Int))
+    (leftTimePos : 0 < leftTime) (rightTimePos : 0 < rightTime)
+    (leftSignalPos : 0 < leftSignal) (rightSignalPos : 0 < rightSignal)
+    (leftDuration : 0 < totalTime (intervals left))
+    (rightDuration : 0 < totalTime (intervals right))
+    (samplesMatch : left.map (affineSample leftTime 0 leftSignal 0) =
+      right.map (affineSample rightTime 0 rightSignal 0))
+    (lowMatch : leftSignal * leftLow = rightSignal * rightLow)
+    (highMatch : leftSignal * leftHigh = rightSignal * rightHigh) :
+    residenceRankKey digits leftLow leftHigh left = residenceRankKey digits rightLow rightHigh right := by
+  have lhs := affine_residence_rank_key digits leftTime 0 leftSignal 0 leftLow leftHigh
+    leftTimePos leftSignalPos left leftDuration
+  have rhs := affine_residence_rank_key digits rightTime 0 rightSignal 0 rightLow rightHigh
+    rightTimePos rightSignalPos right rightDuration
+  simp only [Int.add_zero] at lhs rhs
+  rw [samplesMatch, lowMatch, highMatch, rhs] at lhs
+  exact lhs.symm
+
 example : roundNonnegativeRatio 1 2 = 0 := by decide
 example : roundNonnegativeRatio 3 2 = 2 := by decide
 example : roundNonnegativeRatio 7 15 = 0 := by decide
@@ -126,6 +149,7 @@ example : roundNonnegativeRatio 1000000000000000001 2000000000000000000 = 1 := b
 #print axioms round_ratio_iff
 #print axioms round_ratio_scale
 #print axioms affine_residence_rank_key
+#print axioms matched_lattice_residence_key
 #print axioms round_ratio_minimizes_error
 #print axioms round_ratio_midpoint_even
 end RhoDyn
