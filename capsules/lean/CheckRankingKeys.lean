@@ -129,12 +129,26 @@ private def checkCohort (fixtures : System.FilePath) (name : String)
   let some row := counts[1]? | throw (IO.userError "missing discordance row")
   let some [deterministic, lower, upper] := (row.splitOn "\t").mapM String.toNat? |
     throw (IO.userError "invalid discordance row")
-  let differences := roster.countP (fun x => peakList.contains x.identity != residenceList.contains x.identity)
+  let isPeak := fun (x : RhoDyn.ArchivedScores) => peakList.contains x.identity
+  let isResidence := fun (x : RhoDyn.ArchivedScores) => residenceList.contains x.identity
+  unless RhoDyn.cutoffMaskValid roster peak.classify isPeak peak.slots &&
+      RhoDyn.cutoffMaskValid roster residence.classify isResidence residence.slots do
+    throw (IO.userError s!"deterministic list violates the cutoff for {name}")
+  let differences := roster.countP (fun x => isPeak x != isResidence x)
   let minDifferences := 2 * (table.leftSize - table.maxOverlap)
   let maxDifferences := 2 * table.rightComplement.maxOverlap
   unless (differences, minDifferences, maxDifferences) == (deterministic, lower, upper) do
     throw (IO.userError s!"discordance bounds disagree for {name}")
-  IO.println s!"{name}: {size} trajectories in each shortlist, {differences} differences, admissible {minDifferences}–{maxDifferences}"
+  for (favorOverlap, target) in [(true, minDifferences), (false, maxDifferences)] do
+    let witness := RhoDyn.archivedResidenceWitness roster residence isPeak favorOverlap
+    let members : Std.HashSet RhoDyn.TrajectoryIdentity := Std.HashSet.ofList witness
+    let selected := fun (x : RhoDyn.ArchivedScores) => members.contains x.identity
+    unless members.size == size && RhoDyn.cutoffMaskValid roster residence.classify selected residence.slots do
+      throw (IO.userError s!"endpoint witness violates the cutoff for {name}")
+    unless roster.countP (fun x => isPeak x != selected x) == target do
+      throw (IO.userError s!"endpoint witness does not attain the requested bound for {name}")
+
+  IO.println s!"{name}: {size} trajectories in each shortlist, {differences} differences, admissible {minDifferences}–{maxDifferences}, both endpoints witnessed"
 
 /-- Check the exact residence rounding on both complete frozen cohorts. -/
 def main (args : List String) : IO Unit := do

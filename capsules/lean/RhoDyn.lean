@@ -16,4 +16,5 @@ import RhoDyn.Retention
 import RhoDyn.Rounding
 import RhoDyn.Binary64
 import RhoDyn.Peak
+import RhoDyn.JointMembership
 import RhoDyn.ArchivedCutoffs
