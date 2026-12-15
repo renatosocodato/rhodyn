@@ -70,9 +70,12 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             exact_duration = [round(BigInt, s.residence_fraction * scale) for s in exact_scores]
             if lean_rows !== nothing
                 for (score, exact_score, key) in zip(scores, exact_scores, exact_duration)
+                    trace = groups[(score.condition, score.replicate, score.cell_id)]
+                    lattice = exact_trace_ticks(getproperty.(trace, :time), getproperty.(trace, :signal), lower, 1e12)
                     fraction = exact_score.residence_fraction
                     push!(certification_rows, join((dataset, score.condition, score.replicate,
-                        score.cell_id, numerator(fraction), denominator(fraction), key), '\t'))
+                        score.cell_id, lattice.low, lattice.high, join(lattice.ticks, ','),
+                        join(lattice.signals, ','), numerator(fraction), denominator(fraction), key), '\t'))
                 end
             end
             @test exact_duration == round.(BigInt, duration .* scale)

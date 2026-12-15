@@ -41,7 +41,14 @@ jobs:
           lake-package-directory: capsules/lean
       - name: Check Julia residence ranking keys in Lean
         working-directory: capsules/lean
-        run: lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-ranking-keys.tsv
+        run: |
+          lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-ranking-keys.tsv
+          awk 'BEGIN { FS=OFS="\t" } NR==1 { $NF=$NF+1 } { print }' /tmp/rhodyn-ranking-keys.tsv > /tmp/rhodyn-wrong-key.tsv
+          if lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-wrong-key.tsv > /tmp/rhodyn-wrong-key.log 2>&1; then
+            echo "The ranking-key check accepted a modified key"
+            exit 1
+          fi
+          grep -F 'ranking key disagrees' /tmp/rhodyn-wrong-key.log
   julia-plots:
     runs-on: ubuntu-latest
     steps:
