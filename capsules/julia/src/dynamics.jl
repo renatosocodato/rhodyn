@@ -59,19 +59,24 @@ function gillespie_path(initial, reactions, duration, rng)
         total == 0 && break
         time = advance_clock(time,-log(max(rand(rng),1e-12))/total)
         target = rand(rng)*total
-        cumulative = 0.0
-        chosen = findlast(>(0),rates)
-        for (index, rate) in enumerate(rates)
-            cumulative += rate
-            if rate > 0 && target <= cumulative
-                chosen = index
-                break
-            end
-        end
+        chosen = positive_rate_channel(rates, target)
         apply_reaction!(state,reactions[chosen],1)
         push!(rows,(time,copy(state)))
     end
     return rows
+end
+
+# Use the sequential binary64 sum and keep the last positive channel as
+# fallback if the rounded target is beyond the sequential total.
+function positive_rate_channel(rates, target)
+    cumulative = 0.0
+    for (index, rate) in enumerate(rates)
+        cumulative += rate
+        if rate > 0 && target <= cumulative
+            return index
+        end
+    end
+    return findlast(>(0), rates)
 end
 
 # Match the rc5 Knuth draws at ordinary rates. Use the Distributions sampler
