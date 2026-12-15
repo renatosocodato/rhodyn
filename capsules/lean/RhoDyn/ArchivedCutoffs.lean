@@ -75,5 +75,15 @@ def archivedResidenceWitness (roster : List ArchivedScores) (residence : Archive
   let optional := (rankedTies.filter preferred ++ rankedTies.filter (fun x => !preferred x)).take residence.slots
   (fixed ++ optional).map (·.identity)
 
+/-- Realise a requested number of reference matches among the tied places.
+    Validate the returned mask and overlap when using an untrusted request. -/
+def archivedWitnessWithTiedMatches (roster : List ArchivedScores) (cutoff : ArchivedCutoff)
+    (reference : ArchivedScores → Bool) (targetMatches : Nat) : List TrajectoryIdentity :=
+  let fixed := roster.filter cutoff.fixed
+  let rankedTies := (rankArchived (·.residence) roster).filter cutoff.tied
+  let agreeing := (rankedTies.filter reference).take targetMatches
+  let other := (rankedTies.filter fun x => !reference x).take (cutoff.slots - targetMatches)
+  (fixed ++ agreeing ++ other).map (·.identity)
+
 #print axioms archived_cutoff_has_rank
 end RhoDyn
