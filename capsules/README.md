@@ -8,7 +8,7 @@ The [December 2026 manuscript archive](https://doi.org/10.5281/zenodo.25123507) 
 | `lean/` | Lean 4 library for exact discrete-time mathematics. |
 | `shared/` | Versioned fixture export from the archived Python reference. |
 
-The capsules install separately. Only the parity job runs Python. The Julia package has no Python runtime dependency, and the Lean library uses the pinned standard library. The manuscript's R figure scripts remain in its reproduction archive.
+The capsules install separately. The Julia package has no Python runtime dependency. Parity and some encodings of archived fixtures use Python. The Lean library uses the pinned standard library. The manuscript's R figure scripts remain in its reproduction archive.
 
 ## Reproduce the checks
 
@@ -111,11 +111,10 @@ Julia's `paired_well_rankings` accepts a regular-cadence trace matrix with one c
 
 Lean proves that the difference between two independently tie-resolved endpoint sums attains both bounds. Its executable reads the paired identities and scores exported by Julia, independently computes exact sums from the binary64 Fra-1 values, and checks cutoff counts, exchange bounds, and the archived standardised differences. The Julia replay checks the upstream worksheet conversion, well eligibility and plate summaries. The bounds describe admissible selections on these observed cells.
 
-Use the [Figshare SourceData.zip](https://doi.org/10.6084/m9.figshare.27047617.v1) and the [rc5 reproduction companion](https://doi.org/10.5281/zenodo.25232125). Set `reference` to the companion's `rc5/reproducibility` directory and use a Python environment with openpyxl 3.1.5, lxml 6.0.2 and NumPy 2.3.5. The converter verifies the three original workbook digests and keeps the converted observations local.
+Use the [Figshare SourceData.zip](https://doi.org/10.6084/m9.figshare.27047617.v1) and the [rc5 reproduction companion](https://doi.org/10.5281/zenodo.25234109). Set `reference` to the companion's `rc5/reproducibility` directory. The Julia reader verifies the three workbook digests, streams worksheet rows and retains each observed value at its explicit spreadsheet column. It pairs the workbooks by their deposited row order. It verifies all three outputs byte for byte against the original Python conversion before moving them to the requested directory. The Lean sparse-row specification starts from decoded column indices and proves that a present value stays at its own coordinate and an omitted column stays missing.
 
 ```sh
-python3 "$reference/prepare_fra1_source.py" /path/to/SourceData.zip /tmp/fra1-workbooks
-python3 capsules/shared/export_fra1_workbooks.py /tmp/fra1-workbooks /tmp/fra1-fixtures --reference "$reference/FRA1_WELLS.csv"
+julia --startup-file=no --project=capsules/julia capsules/julia/bin/fra1-workbooks.jl /path/to/SourceData.zip /tmp/fra1-fixtures "$reference/FRA1_WELLS.csv"
 julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay.jl /tmp/fra1-fixtures "$reference" /tmp/fra1-lean.tsv
 (cd capsules/lean && lake env lean --run CheckFra1Endpoints.lean /tmp/fra1-lean.tsv /tmp/fra1-fixtures/reference.tsv)
 ```

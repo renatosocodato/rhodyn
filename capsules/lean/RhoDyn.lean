@@ -21,3 +21,4 @@ import RhoDyn.ArchivedCutoffs
 import RhoDyn.Trapezoid
 import RhoDyn.IndexedResidence
 import RhoDyn.Quantile
+import RhoDyn.SparseWorksheet
