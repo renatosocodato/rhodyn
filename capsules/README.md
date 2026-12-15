@@ -122,6 +122,25 @@ julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay
 
 The capsule workflow runs a small calibration check on each change. Select `full_fra1` when running the workflow manually to include the full source-archive replay.
 
+### Reproduce the ERK and division counts
+
+The Table S7 replay covers 2,798 complete and eligible cells across four MCF10A cohorts and one RPE cohort. Each ranking uses an eight-hour window and the top quarter of eligible cells. MCF10A division labels come from the source file partitions. The RPE analysis excludes cells with a division flagged during the scoring window and reads the outcome from later frames.
+
+Julia verifies ten input digests before reading the CSVs. It pools all scoring frames within each cohort for the type-7 75th percentile, includes the last observation in peak and trapezoidal area, and uses only frames with a successor for residence. It checks all 15 archived endpoint rows, including the minimum and maximum division counts allowed by ties. An independent R replay provides the five area cutoff-class digests. Each digest hashes the space-separated cutoff signs in source order, with no trailing space or newline. The residence diagnostics use interval counts. Lean recomputes the quartile, residence and area on a decimal lattice from the Julia-exported scoring frames, and verifies the endpoint limits for the supplied cell identities and labels. These limits describe rankings in the recorded cohorts. Their interpretation depends on the source eligibility and outcome definitions.
+
+From the repository root, follow the commands below. The original source tables are downloaded from the [pinned code and data revision](https://github.com/GauravPandeyLab/predicting-cell-division/tree/0ca529bead17300a6d60e6c08213c4a0f1bca0ae/data/raw).
+
+```sh
+source_dir=$(mktemp -d)
+origin=https://raw.githubusercontent.com/GauravPandeyLab/predicting-cell-division/0ca529bead17300a6d60e6c08213c4a0f1bca0ae
+while read -r digest file; do
+  mkdir -p "$source_dir/$(dirname "$file")" || exit 1
+  curl -fLsS "$origin/$file" -o "$source_dir/$file" || exit 1
+done < capsules/shared/division-source.sha256
+julia --startup-file=no --project=capsules/julia capsules/julia/test/division_replay.jl "$source_dir" "$source_dir/tracks.tsv"
+(cd capsules/lean && lake env lean --run CheckDivision.lean "$source_dir/tracks.tsv" ../shared/division-cohorts.tsv ../shared/division-bounds.tsv)
+```
+
 ## Optional diagnostic plots
 
 Use the locked environment in `capsules/julia/diagnostics` to load RhoDyn and CairoMakie together. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
