@@ -62,3 +62,31 @@ function score_exact_trace(times::AbstractVector{<:ExactTraceInput},
             segments=[(; start=absolute_time(segment.start), var"end"=absolute_time(segment.end),
                        duration=segment.duration // trace.time_scale) for segment in segments])
 end
+
+export cutoff_stability
+
+"""
+    cutoff_stability(exact_scores, approximate_scores, size)
+
+Test whether a fixed-size top selection is invariant within the symmetric
+errors observed between aligned exact and approximate scores. Pass the scores
+after applying any rounding used for ranking. The certificate requires a
+strict gap across the cutoff. The returned indices refer to input positions.
+"""
+function cutoff_stability(exact_scores::AbstractVector{<:ExactTraceInput},
+                          approximate_scores::AbstractVector{<:ExactTraceInput},
+                          size::Integer)
+    n = length(exact_scores)
+    length(approximate_scores) == n && 1 <= size <= n ||
+        throw(ArgumentError("scores must share a valid list size"))
+    exact = exact_input.(exact_scores)
+    approximate = exact_input.(approximate_scores)
+    errors = abs.(exact .- approximate)
+    order = sortperm(exact; rev=true)
+    selected = order[1:size]
+    size == n && return (; selected, stable=true, separation=nothing, maximum_error=maximum(errors))
+    excluded = order[size+1:end]
+    separation = minimum(exact[selected] .- errors[selected]) -
+                 maximum(exact[excluded] .+ errors[excluded])
+    return (; selected, stable=separation > 0, separation, maximum_error=maximum(errors))
+end

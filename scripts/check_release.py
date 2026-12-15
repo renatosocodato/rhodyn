@@ -629,6 +629,7 @@ def check_release(root: Path = ROOT) -> dict[str, object]:
             "Stage 10.19 full-chain closeout complete; external contact remains not sent",
             "Stage 10.20 EIC/manuscript strengthening complete; external contact remains not sent",
             "Stage 10.21 figure recipe diversification complete; external contact remains not sent",
+            "Stage 10.22 quantitative figure mutation complete; external contact remains not sent",
         }
         if active_stage not in allowed_active_stages:
             failures.append("roadmap execution memory does not mark the Stage 9.29 closure boundary or Stage 10.0 post-closure scaffold as active")
