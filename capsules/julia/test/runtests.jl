@@ -159,6 +159,14 @@ end
     @test first_passage_time([0,2,4], [1,3,2], 3) == 2
     @test first_passage_time([0,2,4], [3,2,0], 2; direction=:below) == 2
     @test isnothing(first_passage_time([0,2], [1,3], 4))
+    @test first_passage_time([0, 5], [0, 2], 1) == 5
+    @test first_passage_time([0, 2, 4], [3, 11, 7], 11) ==
+        first_passage_time([0, 2, 4], [1, 3, 2], 3)
+    @test first_passage_time([0, 2, 4], [1, 3, 2], 1) <
+        first_passage_time([0, 2, 4], [1, 3, 2], 3)
+    offset = 2.0^53
+    @test first_passage_time([0, 1], [0.0, 1.0], 1.0) == 1
+    @test first_passage_time([0, 1], [0.0, 1.0] .+ offset, 1.0 + offset) == 0
     @test_throws ArgumentError first_passage_time([0], [1,2], 1)
     @test equivalence_from_interval(0,-0.5,0.5,0.5).interval_inside_margin
     @test !equivalence_from_interval(0,-0.6,0.5,0.5).interval_inside_margin

@@ -23,3 +23,6 @@ import RhoDyn.IndexedResidence
 import RhoDyn.Quantile
 import RhoDyn.SparseWorksheet
 import RhoDyn.DecimalLattice
+import RhoDyn.WeightedChannel
+import RhoDyn.ReactionConservation
+import RhoDyn.ObservedPassage

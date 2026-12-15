@@ -230,7 +230,11 @@ Both stochastic routines record the first step crossing the horizon, as in rc5. 
 
 The Julia direct method skips zero-rate channels, rejects nonfinite propensities and checks that the floating-point clock advances. It keeps the rc5 convention of clipping negative propensities to zero. At extreme Poisson rates Julia uses Distributions.jl, avoiding the underflow and loss of precision of the rc5 Knuth loop. Julia also requires a positive finite controller slope. These differences are outside the ordinary-rate replay contract.
 
-Lean theorems use exact time ticks, scaled reserve and integer state updates. They establish the stated clipping, time and conservation properties under their hypotheses. General stochastic nonnegativity depends on the network and method. The theorems make no inference about the biological controller.
+The Lean model proves that the direct reaction selector finds the first positive channel whose exact cumulative endpoint reaches the target. For equally likely integer draws from 1 through the total rate, each channel receives as many draws as its rate. A supplied draw of zero instead selects the first positive channel. Agreement on the cumulative comparisons is sufficient for the Julia and Lean indices to match. The replay compares all 2,218 targets for one to four small integer rates, including zero and the right endpoint. A separate binary64 example rounds an intermediate cumulative value up and selects an earlier channel. The exact model describes channel selection after a draw is given. Waiting-time generation and floating-point sampling are checked separately by the numerical tests.
+
+Lean also proves linear conservation for sequences of exact integer reaction updates when each change has zero weighted total. A component stays nonnegative if its current stock covers the signed change from the sampled firing count. A fixed leap can conserve a total while producing a negative component. The time-grid and reserve proofs apply to exact ticks and scaled integers.
+
+For threshold passage, the exact model returns the first sample satisfying the inclusive threshold in acquisition order. The first sample can already satisfy the criterion. Relaxing the criterion can only keep or advance the sample index. Applying the same positive integer gain and integer offset exactly to signals and threshold preserves the returned time. Binary64 rounding can alter this result, as the numerical boundary test shows.
 
 ## Baseline and decision checks
 

@@ -67,6 +67,7 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay.jl
           julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_workbooks.jl
           julia --startup-file=no --project=capsules/julia capsules/julia/test/archive_decimals.jl
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/weighted_channel.jl /tmp/rhodyn-weighted-channel.tsv
       - name: Replay division endpoint counts from the pinned CSVs
         run: |
           source=/tmp/rhodyn-division-source
@@ -179,6 +180,17 @@ jobs:
             exit 1
           fi
           grep -F 'division endpoint disagrees' /tmp/rhodyn-wrong-division.log
+      - name: Compare exact stochastic channel choices in Julia and Lean
+        working-directory: capsules/lean
+        run: |
+          cases=/tmp/rhodyn-weighted-channel.tsv
+          lake env lean --run CheckWeightedChannel.lean "$cases"
+          awk 'BEGIN { FS=OFS="\t" } NR==2 { $3=0 } { print }' "$cases" > /tmp/rhodyn-wrong-channel.tsv
+          if lake env lean --run CheckWeightedChannel.lean /tmp/rhodyn-wrong-channel.tsv > /tmp/rhodyn-wrong-channel.log 2>&1; then
+            echo "The channel check accepted a zero-rate event"
+            exit 1
+          fi
+          grep -F 'exact lattice channel disagrees' /tmp/rhodyn-wrong-channel.log
       - name: Check Fra-1 endpoint arithmetic
         working-directory: capsules/lean
         run: lake env lean CheckFra1Endpoints.lean
