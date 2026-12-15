@@ -41,6 +41,11 @@ jobs:
           curl --retry 3 -fLsS https://zenodo.org/api/records/5836623/files/Figure_3.zip/content -o /tmp/rhodyn-figure-3.zip
           python3 capsules/shared/export_erk_recordings.py /tmp/rhodyn-figure-3.zip /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-erk-recordings.tsv
           julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordings.jl /tmp/rhodyn-erk-recordings.tsv capsules/shared/erk-recordings-reference.tsv
+      - name: Replay the archived Raichu-RhoA experiment in Julia
+        run: |
+          curl --retry 3 --max-time 120 -fLsS https://github.com/renatosocodato/rhodyn/releases/download/v0.1.0/RhoDyn-rc5-reproduction-20261215-verified-rankings.zip -o /tmp/rhodyn-rhoa-archive.zip
+          python3 capsules/shared/export_rhoa_replay.py /tmp/rhodyn-rhoa-archive.zip /tmp/rhodyn-rhoa-fixtures
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/rhoa_replay.jl /tmp/rhodyn-rhoa-fixtures
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: capsules/lean
@@ -110,6 +115,19 @@ jobs:
             exit 1
           fi
           grep -F 'exchange bounds disagree' /tmp/rhodyn-wrong-erk-bound.log
+      - name: Check RhoA interval and peak-perturbation results in Lean
+        working-directory: capsules/lean
+        run: |
+          fixtures=/tmp/rhodyn-rhoa-fixtures
+          lake env lean --run CheckRhoA.lean "$fixtures"
+          bad=$(mktemp -d)
+          cp "$fixtures/"*.tsv "$bad/"
+          awk 'BEGIN { FS=OFS="\t" } NR==2 { $5=$5+1 } { print }' "$fixtures/rhoa-scores.tsv" > "$bad/rhoa-scores.tsv"
+          if lake env lean --run CheckRhoA.lean "$bad" > /tmp/rhodyn-wrong-rhoa-residence.log 2>&1; then
+            echo "The RhoA replay accepted an altered residence time"
+            exit 1
+          fi
+          grep -F 'trace-level RhoA score disagrees' /tmp/rhodyn-wrong-rhoa-residence.log
   julia-plots:
     runs-on: ubuntu-latest
     steps:
