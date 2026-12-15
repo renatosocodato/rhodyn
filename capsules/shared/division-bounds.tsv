@@ -1,0 +1,16 @@
+cohort	method	cells	positive	places	minimum	maximum	tied
+high_dose/fig2	peak	695	172	174	56	56	1
+high_dose/fig2	area	695	172	174	50	50	1
+high_dose/fig2	residence	695	172	174	51	53	20
+low_dose/fig2	peak	834	158	209	55	55	1
+low_dose/fig2	area	834	158	209	56	56	1
+low_dose/fig2	residence	834	158	209	51	55	20
+high_dose/figs3	peak	543	121	136	52	52	1
+high_dose/figs3	area	543	121	136	45	45	1
+high_dose/figs3	residence	543	121	136	44	46	9
+low_dose/figs3	peak	539	67	135	17	17	1
+low_dose/figs3	area	539	67	135	20	20	1
+low_dose/figs3	residence	539	67	135	19	20	12
+RPE	peak	187	85	47	20	20	1
+RPE	area	187	85	47	19	19	1
+RPE	residence	187	85	47	17	19	4

@@ -1,0 +1,6 @@
+cohort	frames	threshold_numerator	residence_total	residence_cutoff	residence_slots
+high_dose/fig2	33	4148943784148180	5625	12	2
+low_dose/fig2	33	4165723118704730	6778	12	8
+high_dose/figs3	33	4226434905169900	4399	13	5
+low_dose/figs3	33	4221732098106540	4391	13	5
+RPE	49	4082907246406800	2242	21	2

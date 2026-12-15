@@ -43,7 +43,7 @@ jobs:
           python3 capsules/shared/check_named_benchmark.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
       - name: Fetch and score the deposited ERK recordings
         run: |
-          curl --retry 3 -fLsS https://zenodo.org/api/records/5836623/files/Figure_3.zip/content -o /tmp/rhodyn-figure-3.zip
+          curl --retry 3 --retry-all-errors --max-time 180 -fLsS https://zenodo.org/api/records/5836623/files/Figure_3.zip/content -o /tmp/rhodyn-figure-3.zip
           python3 capsules/shared/export_erk_recordings.py /tmp/rhodyn-figure-3.zip /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 /tmp/rhodyn-erk-recordings.tsv
           julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordings.jl /tmp/rhodyn-erk-recordings.tsv capsules/shared/erk-recordings-reference.tsv
       - name: Replay the archived Raichu-RhoA experiment in Julia
@@ -52,6 +52,15 @@ jobs:
           python3 capsules/shared/export_rhoa_replay.py /tmp/rhodyn-rhoa-archive.zip /tmp/rhodyn-rhoa-fixtures
           julia --startup-file=no --project=capsules/julia capsules/julia/test/rhoa_replay.jl /tmp/rhodyn-rhoa-fixtures
           julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay.jl
+      - name: Replay division endpoint counts from the pinned CSVs
+        run: |
+          source=/tmp/rhodyn-division-source
+          origin=https://raw.githubusercontent.com/GauravPandeyLab/predicting-cell-division/0ca529bead17300a6d60e6c08213c4a0f1bca0ae
+          while read -r digest file; do
+            mkdir -p "$source/$(dirname "$file")"
+            curl --retry 3 --retry-all-errors --max-time 60 -fLsS "$origin/$file" -o "$source/$file"
+          done < capsules/shared/division-source.sha256
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/division_replay.jl "$source" /tmp/rhodyn-division-tracks.tsv
       - name: Replay all Fra-1 wells in Julia
         if: github.event_name == 'workflow_dispatch' && inputs.full_fra1
         run: |
@@ -145,6 +154,19 @@ jobs:
             exit 1
           fi
           grep -F 'trace-level RhoA score disagrees' /tmp/rhodyn-wrong-rhoa-residence.log
+      - name: Check exact division ranking and endpoint limits in Lean
+        working-directory: capsules/lean
+        run: |
+          cohorts=../shared/division-cohorts.tsv
+          bounds=../shared/division-bounds.tsv
+          tracks=/tmp/rhodyn-division-tracks.tsv
+          lake env lean --run CheckDivision.lean "$tracks" "$cohorts" "$bounds"
+          awk 'BEGIN { FS=OFS="\t" } NR==2 { $6=$6+1 } { print }' "$bounds" > /tmp/rhodyn-wrong-division-bounds.tsv
+          if lake env lean --run CheckDivision.lean "$tracks" "$cohorts" /tmp/rhodyn-wrong-division-bounds.tsv > /tmp/rhodyn-wrong-division.log 2>&1; then
+            echo "The division replay accepted an altered endpoint bound"
+            exit 1
+          fi
+          grep -F 'division endpoint disagrees' /tmp/rhodyn-wrong-division.log
       - name: Check Fra-1 endpoint arithmetic
         working-directory: capsules/lean
         run: lake env lean CheckFra1Endpoints.lean
