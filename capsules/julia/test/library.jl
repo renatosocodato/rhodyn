@@ -30,3 +30,17 @@ using Test, RhoDyn, JSON3
         @test JSON3.read(read(filename)).group.cell_id=="valid"
     end
 end
+
+@testset "CLI optional Julia dependencies" begin
+    output = IOBuffer()
+    @test RhoDyn.run_cli(["extras"]; output) == 0
+    payload = JSON3.read(take!(output))
+    @test payload.status == "pass"
+    plots = only(payload.extras)
+    @test plots.name == "plots"
+    @test plots.packages == ["CairoMakie"]
+    @test plots.environment == "capsules/julia/diagnostics"
+    @test plots.discoverable == (Base.find_package("CairoMakie") !== nothing)
+    @test !plots.loaded
+    @test RhoDyn.run_cli(["extras", "unexpected.csv"]; output) != 0
+end
