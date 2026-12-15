@@ -39,16 +39,35 @@ jobs:
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: capsules/lean
-      - name: Check Julia residence ranking keys in Lean
+      - name: Verify the binary64 lattice and Julia residence keys in Lean
         working-directory: capsules/lean
         run: |
-          lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-ranking-keys.tsv
-          awk 'BEGIN { FS=OFS="\t" } NR==1 { $NF=$NF+1 } { print }' /tmp/rhodyn-ranking-keys.tsv > /tmp/rhodyn-wrong-key.tsv
-          if lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-wrong-key.tsv > /tmp/rhodyn-wrong-key.log 2>&1; then
+          reference=/tmp/rhodyn-fixtures/binary64-input.tsv
+          keys=/tmp/rhodyn-ranking-keys.tsv
+          lake env lean --run CheckRankingKeys.lean "$reference" "$keys"
+          awk 'BEGIN { FS=OFS="\t" } NR==1 { $NF=$NF+1 } { print }' "$keys" > /tmp/rhodyn-wrong-key.tsv
+          if lake env lean --run CheckRankingKeys.lean "$reference" /tmp/rhodyn-wrong-key.tsv > /tmp/rhodyn-wrong-key.log 2>&1; then
             echo "The ranking-key check accepted a modified key"
             exit 1
           fi
           grep -F 'ranking key disagrees' /tmp/rhodyn-wrong-key.log
+          python3 - "$reference" /tmp/rhodyn-wrong-signal.tsv <<'PYTHON'
+          from pathlib import Path
+          import sys
+
+          lines = Path(sys.argv[1]).read_text().splitlines()
+          fields = lines[1].split("\t")
+          signals = fields[-1].split(",")
+          signals[-1] = str(int(signals[-1]) ^ 1)
+          fields[-1] = ",".join(signals)
+          lines[1] = "\t".join(fields)
+          Path(sys.argv[2]).write_text("\n".join(lines) + "\n")
+          PYTHON
+          if lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-wrong-signal.tsv "$keys" > /tmp/rhodyn-wrong-signal.log 2>&1; then
+            echo "The lattice check accepted a changed terminal signal"
+            exit 1
+          fi
+          grep -F 'signal lattice disagrees' /tmp/rhodyn-wrong-signal.log
   julia-plots:
     runs-on: ubuntu-latest
     steps:
