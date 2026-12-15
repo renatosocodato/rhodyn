@@ -25,6 +25,7 @@ jobs:
       - name: Julia unit and parity tests
         env:
           RHODYN_RC5_FIXTURES: /tmp/rhodyn-fixtures
+          RHODYN_LEAN_RANK_KEYS: /tmp/rhodyn-ranking-keys.tsv
         run: |
           julia --startup-file=no --project=capsules/julia -e 'using Pkg; Pkg.instantiate()'
           julia --startup-file=no --project=capsules/julia capsules/julia/test/runtests.jl
@@ -35,6 +36,19 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/test/library.jl
           python3 capsules/shared/check_retention.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
           python3 capsules/shared/check_named_benchmark.py /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: capsules/lean
+      - name: Check Julia residence ranking keys in Lean
+        working-directory: capsules/lean
+        run: |
+          lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-ranking-keys.tsv
+          awk 'BEGIN { FS=OFS="\t" } NR==1 { $NF=$NF+1 } { print }' /tmp/rhodyn-ranking-keys.tsv > /tmp/rhodyn-wrong-key.tsv
+          if lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-wrong-key.tsv > /tmp/rhodyn-wrong-key.log 2>&1; then
+            echo "The ranking-key check accepted a modified key"
+            exit 1
+          fi
+          grep -F 'ranking key disagrees' /tmp/rhodyn-wrong-key.log
   julia-plots:
     runs-on: ubuntu-latest
     steps:
