@@ -8,6 +8,7 @@ structure JointCutoffCapacity where
   leftTiedRightFixed : Nat
   rightTiedLeftFixed : Nat
   sharedTied : Nat
+  deriving DecidableEq
 
 /-- Counts of jointly selected identities in those three classes. -/
 structure JointOverlapAllocation where
@@ -98,6 +99,7 @@ structure JointCutoffTable where
   rightOutside : Nat
   bothFixed : Nat
   leftFixedRightExcluded : Nat
+  deriving DecidableEq
 
 def JointCutoffTable.leftSize (c : JointCutoffTable) : Nat :=
   c.bothFixed + c.capacity.rightTiedLeftFixed + c.leftFixedRightExcluded + c.capacity.leftSlots

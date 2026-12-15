@@ -75,9 +75,11 @@ Lean also proves that agreement in comparisons with the respective cutoff scores
 
 The fixture exporter supplies the binary64 words of the archived samples independently of Julia. Lean decodes those words as signed integer multiples of 2⁻¹⁰⁷⁴ and checks each Julia time tick relative to the first timestamp, signal count and window bound by cross-multiplication. The checker then recomputes the residence fraction from the left-held intervals and rounds it at six decimal places, choosing the even key at a midpoint. This check covers 76,320 time/signal pairs in 540 ERK and DRG trajectories. It starts from the binary64 values read from the frozen source, including the final observation in each trace. [Binary64 format](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_math.html)
 
-The proofs establish that positive scaling preserves window membership and that a shared time origin cancels in durations. A positive affine change of units, applied also to the signal window, preserves the integer residence ranking key. The archived replay checks the supplied sample values. The proof does not formalize decimal parsing or floating-point addition.
+The proofs establish that positive scaling preserves window membership and that a shared time origin cancels in durations. A positive affine change of units, applied also to the signal window, preserves the integer residence ranking key. The archived replay checks the supplied sample values. The proof begins after decimal parsing and covers the exact arithmetic path.
 
-Set `RHODYN_LEAN_RANK_KEYS=/tmp/rhodyn-ranking-keys.tsv` when running the Julia fixture tests, then run `lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-fixtures/binary64-input.tsv /tmp/rhodyn-ranking-keys.tsv` from the Lean directory after building.
+From those same samples, Lean also recomputes each peak, including the final observation, and forms the peak and residence shortlists using the archived identity order. It checks every selected identity and derives the joint cutoff table directly from the paired roster. The peak shortlist is unique in both cohorts. In ERK, the peak and residence shortlists differ by 22 memberships for every admissible tie resolution. In DRG, identifier order yields 32 differences and the admissible range is 0–32. A test swaps two DRG identities tied at the cutoff while preserving the number selected and verifies that the check rejects the swap.
+
+Set `RHODYN_LEAN_RANK_KEYS=/tmp/rhodyn-ranking-keys.tsv` when running the Julia fixture tests, then run `lake env lean --run CheckRankingKeys.lean /tmp/rhodyn-fixtures/binary64-input.tsv /tmp/rhodyn-ranking-keys.tsv /tmp/rhodyn-fixtures` from the Lean directory after building.
 
 ## Optional diagnostic plots
 

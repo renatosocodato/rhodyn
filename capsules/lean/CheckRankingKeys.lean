@@ -1,3 +1,5 @@
+import RhoDyn.ArchivedCutoffs
+import RhoDyn.Peak
 import RhoDyn.Binary64
 import RhoDyn.Rounding
 
@@ -32,9 +34,10 @@ private def readBinaryTrace (line : String) : Except String (Identity × BinaryT
   return (identity, ⟨low, high, times, signals⟩)
 
 private def checkLine (source : Std.HashMap Identity BinaryTrace) (line : String) :
-    Except String (Identity × Nat) := do
+    Except String (Identity × Nat × RhoDyn.ArchivedScores) := do
   let [cohort, condition, replicate, cell, lower, upper, timeUnits, signalUnits, times, signals,
-      numerator, denominator, key] := line.splitOn "\t" | throw "expected thirteen tab-separated fields"
+      numerator, denominator, peakNum, peakDen, key] :=
+    line.splitOn "\t" | throw "expected fifteen tab-separated fields"
   let identity ← checkIdentity cohort condition replicate cell
   let some raw := source[identity]? | throw "trajectory missing from the frozen source"
   let some timeScale := timeUnits.toNat? | throw "invalid time scale"
@@ -68,13 +71,75 @@ private def checkLine (source : Std.HashMap Identity BinaryTrace) (line : String
   let residence := RhoDyn.residence (RhoDyn.inWindow low high) intervals
   if total == 0 || residence * d != total * n then
     throw s!"residence fraction disagrees for {cohort}/{condition}/{replicate}/{cell}"
-  if RhoDyn.residenceRankKey 6 low high samples != expected then
+  let residenceKey := RhoDyn.residenceRankKey 6 low high samples
+  if residenceKey != expected then
     throw s!"ranking key disagrees for {cohort}/{condition}/{replicate}/{cell}"
-  return (identity, ticks.length)
+  let some first := raw.signals.head? | throw "no source signals"
+  let peak := raw.signals.drop 1 |>.foldl max first
+  let some p := peakNum.toInt? | throw "invalid peak numerator"
+  let some q := peakDen.toNat? | throw "invalid peak denominator"
+  if q == 0 || q * peak != denom * p then
+    throw s!"peak disagrees for {cohort}/{condition}/{replicate}/{cell}"
+  return (identity, ticks.length, ⟨(condition, replicate, cell), peak, residenceKey⟩)
+
+private def readMembership (path : System.FilePath) :
+    IO (Std.HashMap RhoDyn.TrajectoryIdentity (Bool × Bool)) := do
+  let lines ← IO.FS.lines path
+  unless lines[0]? == some "condition\treplicate\tcell_id\tpeak\tduration" do
+    throw (IO.userError "invalid membership header")
+  let mut expected : Std.HashMap RhoDyn.TrajectoryIdentity (Bool × Bool) := {}
+  for line in lines.toList.drop 1 do
+    let [condition, replicate, cell, peak, duration] := line.splitOn "\t" |
+      throw (IO.userError "invalid membership row")
+    let identity := (condition, replicate, cell)
+    if expected.contains identity then throw (IO.userError "duplicate membership identity")
+    unless (peak == "0" || peak == "1") && (duration == "0" || duration == "1") &&
+      (peak == "1" || duration == "1") do throw (IO.userError "invalid membership mask")
+    expected := expected.insert identity (peak == "1", duration == "1")
+  return expected
+
+private def checkCohort (fixtures : System.FilePath) (name : String)
+    (roster : List RhoDyn.ArchivedScores) (frozenTable : RhoDyn.JointCutoffTable) : IO Unit := do
+  let size := (roster.length + 3) / 4
+  let some peak := RhoDyn.archivedCutoff (·.peak) roster size |
+    throw (IO.userError "invalid peak cutoff")
+  let some residence := RhoDyn.archivedCutoff (·.residence) roster size |
+    throw (IO.userError "invalid residence cutoff")
+  unless roster.countP peak.tied == peak.slots do
+    throw (IO.userError "the fixed-peak reference requires a unique peak membership")
+  let table := RhoDyn.archivedJointTable roster residence peak
+  letI : Decidable table.Enough := by unfold RhoDyn.JointCutoffTable.Enough; infer_instance
+  unless table == frozenTable && table.leftSize == size && decide table.Enough do
+    throw (IO.userError s!"cutoff contingency disagrees for {name}")
+
+  let expected ← readMembership (fixtures / s!"{name}-membership.tsv")
+  let peakList : Std.HashSet RhoDyn.TrajectoryIdentity := Std.HashSet.ofList peak.chosen
+  let residenceList : Std.HashSet RhoDyn.TrajectoryIdentity := Std.HashSet.ofList residence.chosen
+  let identities : Std.HashSet RhoDyn.TrajectoryIdentity := Std.HashSet.ofList (roster.map (·.identity))
+  if peakList.size != size || residenceList.size != size then
+    throw (IO.userError "duplicate or missing ranked trajectories")
+  for (identity, _) in expected.toList do
+    unless identities.contains identity do throw (IO.userError "unknown frozen membership identity")
+  for row in roster do
+    let actual := (peakList.contains row.identity, residenceList.contains row.identity)
+    unless actual == (expected[row.identity]?.getD (false, false)) do
+      throw (IO.userError s!"shortlist membership disagrees for {name}/{row.identity}")
+
+  let counts ← IO.FS.lines (fixtures / s!"{name}-discordance.tsv")
+  let some row := counts[1]? | throw (IO.userError "missing discordance row")
+  let some [deterministic, lower, upper] := (row.splitOn "\t").mapM String.toNat? |
+    throw (IO.userError "invalid discordance row")
+  let differences := roster.countP (fun x => peakList.contains x.identity != residenceList.contains x.identity)
+  let minDifferences := 2 * (table.leftSize - table.maxOverlap)
+  let maxDifferences := 2 * table.rightComplement.maxOverlap
+  unless (differences, minDifferences, maxDifferences) == (deterministic, lower, upper) do
+    throw (IO.userError s!"discordance bounds disagree for {name}")
+  IO.println s!"{name}: {size} trajectories in each shortlist, {differences} differences, admissible {minDifferences}–{maxDifferences}"
 
 /-- Check the exact residence rounding on both complete frozen cohorts. -/
 def main (args : List String) : IO Unit := do
-  let [reference, path] := args | throw (IO.userError "usage: CheckRankingKeys BINARY64_INPUT JULIA_KEYS")
+  let [reference, path, fixtures] := args |
+    throw (IO.userError "usage: CheckRankingKeys BINARY64_INPUT JULIA_KEYS FIXTURES")
   let mut source : Std.HashMap Identity BinaryTrace := {}
   let lines ← IO.FS.lines reference
   unless lines[0]? == some "cohort\tcondition\treplicate\tcell_id\tlow\thigh\ttimes\tsignals" do
@@ -84,16 +149,18 @@ def main (args : List String) : IO Unit := do
     if source.contains identity then throw (IO.userError "duplicate binary64 trajectory identity")
     source := source.insert identity trace
   let mut seen : Std.HashSet Identity := {}
-  let mut erk := 0
-  let mut drg := 0
+  let mut erk := []
+  let mut drg := []
   let mut points := 0
   for line in ← IO.FS.lines path do
-    let (row, count) ← IO.ofExcept (checkLine source line)
+    let (row, count, scores) ← IO.ofExcept (checkLine source line)
     if seen.contains row then throw (IO.userError "duplicate trajectory identity")
     seen := seen.insert row
-    if row.1 == "erk" then erk := erk + 1 else drg := drg + 1
+    if row.1 == "erk" then erk := scores :: erk else drg := scores :: drg
     points := points + count
-  unless erk == 180 && drg == 360 && source.size == seen.size do
-    throw (IO.userError s!"unexpected cohort sizes: ERK {erk}, DRG {drg}, source {source.size}")
+  unless erk.length == 180 && drg.length == 360 && source.size == seen.size do
+    throw (IO.userError s!"unexpected cohort sizes: ERK {erk.length}, DRG {drg.length}, source {source.size}")
   IO.println s!"Exact binary64 lattice agrees at {points} sample pairs"
-  IO.println s!"Exact residence fractions and ranking keys agree for ERK {erk} and DRG {drg} trajectories"
+  IO.println s!"Exact residence fractions and ranking keys agree for ERK {erk.length} and DRG {drg.length} trajectories"
+  checkCohort fixtures "erk" erk RhoDyn.erkCutoff
+  checkCohort fixtures "drg" drg RhoDyn.drgCutoff
