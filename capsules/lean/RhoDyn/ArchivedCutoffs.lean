@@ -1,4 +1,4 @@
-import RhoDyn.JointCutoff
+import RhoDyn.JointMembership
 import RhoDyn.RankStability
 namespace RhoDyn
 
@@ -25,8 +25,8 @@ structure ArchivedCutoff where
   slots : Nat
   chosen : List TrajectoryIdentity
 
-def ArchivedCutoff.excluded (cutoff : ArchivedCutoff) (x : ArchivedScores) : Bool :=
-  !(cutoff.fixed x || cutoff.tied x)
+def ArchivedCutoff.classify (cutoff : ArchivedCutoff) (x : ArchivedScores) : CutoffClass :=
+  if cutoff.fixed x then .fixed else if cutoff.tied x then .tied else .excluded
 
 def archivedCutoff (score : ArchivedScores → Int) (roster : List ArchivedScores) (size : Nat) :
     Option ArchivedCutoff := do
@@ -63,10 +63,17 @@ theorem archived_cutoff_has_rank (score : ArchivedScores → Int) (roster : List
 /-- Count intersections on the paired roster, so observations cannot be
     paired by rank or by their input positions in separate lists. -/
 def archivedJointTable (roster : List ArchivedScores) (left right : ArchivedCutoff) : JointCutoffTable :=
-  let both := fun p q => roster.countP (fun x => p x && q x)
-  ⟨⟨left.slots, right.slots, both left.tied right.fixed, both left.fixed right.tied, both left.tied right.tied⟩,
-    both left.tied right.excluded, both left.excluded right.tied, both left.fixed right.fixed,
-    both left.fixed right.excluded⟩
+  rosterJointCutoff roster left.classify right.classify left.slots right.slots
+
+/-- For a fixed peak list, fill the tied residence places with matching
+    identities first (minimum difference) or nonmatching identities first. -/
+def archivedResidenceWitness (roster : List ArchivedScores) (residence : ArchivedCutoff)
+    (peakMember : ArchivedScores → Bool) (favorOverlap : Bool) : List TrajectoryIdentity :=
+  let fixed := roster.filter residence.fixed
+  let rankedTies := (rankArchived (·.residence) roster).filter residence.tied
+  let preferred := fun x => peakMember x == favorOverlap
+  let optional := (rankedTies.filter preferred ++ rankedTies.filter (fun x => !preferred x)).take residence.slots
+  (fixed ++ optional).map (·.identity)
 
 #print axioms archived_cutoff_has_rank
 end RhoDyn
