@@ -93,6 +93,18 @@ julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordi
 (cd capsules/lean && lake env lean --run CheckERKRecordings.lean /tmp/erk-recordings.tsv ../shared/erk-recordings-reference.tsv)
 ```
 
+### Reproduce the Raichu-RhoA example
+
+The RhoA replay starts with the archived ratio table and flags, normalises each of the 20 trajectories by its own mean over the 10 baseline frames, and verifies all 300 trace scores and 15 threshold-window summaries. The primary window is 0–10.5 min. The longer comparison uses adjacent valid half-minute intervals for 39 min of exposure. The gap-hold sensitivity spans 44 min and is checked separately. Peak includes the terminal and isolated valid samples. Lean proves that bridging gaps or appending observations can only add absolute residence time when the scores and threshold are held fixed.
+
+For the declared ±0.0005 peak-score sensitivity, Lean proves that a proposed top list is feasible exactly when every selected upper bound is at least every excluded lower bound. The replay holds residence fixed and checks the two feasible peak lists at the two reference thresholds. The uncertainty box concerns the reported normalised peaks. It represents a sensitivity calculation on recorded trajectories. The [frozen reproduction companion](https://doi.org/10.5281/zenodo.25232125) supplies the raw-ratio table and the R reference outputs. The [source worksheet](https://doi.org/10.5281/zenodo.19796406) is deposited independently.
+
+```sh
+python3 capsules/shared/export_rhoa_replay.py /path/to/RhoDyn-rc5-reproduction-20261215-verified-rankings.zip /tmp/rhoa-fixtures
+julia --startup-file=no --project=capsules/julia capsules/julia/test/rhoa_replay.jl /tmp/rhoa-fixtures
+(cd capsules/lean && lake env lean --run CheckRhoA.lean /tmp/rhoa-fixtures)
+```
+
 ## Optional diagnostic plots
 
 Use the locked environment in `capsules/julia/diagnostics` to load RhoDyn and CairoMakie together. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
