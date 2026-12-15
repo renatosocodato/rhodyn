@@ -249,6 +249,7 @@ def check_roadmap_memory(root: Path = ROOT) -> dict[str, object]:
         "Stage 10.19 full-chain closeout complete; external contact remains not sent",
         "Stage 10.20 EIC/manuscript strengthening complete; external contact remains not sent",
         "Stage 10.21 figure recipe diversification complete; external contact remains not sent",
+        "Stage 10.22 quantitative figure mutation complete; external contact remains not sent",
     }
     if active_stage not in allowed_active_stages:
         failures.append("active stage must record the Stage 9.29 closure boundary or the Stage 10.0 EIC rescue scaffold")
