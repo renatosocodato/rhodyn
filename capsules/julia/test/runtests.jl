@@ -71,11 +71,8 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             @test joint_exchange_bounds(exact_duration, [s.max_signal for s in exact_scores], places) ==
                 joint_exchange_bounds(duration, peak, places)
             certificate = cutoff_stability(exact_duration .// scale, duration, places)
-            @info "Certified residence cutoff" cohort=dataset stable=certificate.stable gap=Float64(certificate.separation)
-            if certificate.stable
-                @test rank.residence_list ==
-                    Set((scores[i].condition,scores[i].replicate,scores[i].cell_id) for i in certificate.selected)
-            end
+            @test !certificate.stable
+            @test dataset == "drg" ? iszero(certificate.separation) : certificate.separation < 0
             capacity = (a.slots, b.slots, sum(a.tied .& b.fixed), sum(a.fixed .& b.tied),
                         sum(a.tied .& b.tied), sum(a.tied .& excluded_b), sum(excluded_a .& b.tied),
                         sum(a.fixed .& b.fixed), sum(a.fixed .& excluded_b))

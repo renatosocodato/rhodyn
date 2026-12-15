@@ -69,7 +69,7 @@ Use rationals for exact decimal inputs. Passing finite floats preserves their st
 
 ### Stability at a ranking cutoff
 
-Use `cutoff_stability(exact_scores, approximate_scores, size)` on aligned scores at the actual ranking precision. This computes each absolute error as an exact rational and reports the gap between the lowest possible selected score and the highest possible excluded score. A positive gap guarantees the same membership under all score values inside those symmetric error bounds. The Lean proof uses integer scores on a common positive scale. The certificate concerns membership for the supplied comparisons. A tie across the boundary calls for the existing exchange bounds.
+Use `cutoff_stability(exact_scores, approximate_scores, size)` on aligned scores at the actual ranking precision. This computes each absolute error as an exact rational and reports the gap between the lowest possible selected score and the highest possible excluded score. A positive gap guarantees the same membership under all score values inside those symmetric error bounds. The Lean proof uses integer scores on a common positive scale. The certificate concerns membership for the supplied comparisons. A tie across the boundary calls for the existing exchange bounds. At the six-decimal residence cutoff, the archived ERK and DRG cases both fail strict separation. Their admissible exchange counts are 11 for ERK and 0–16 for DRG.
 
 ## Optional diagnostic plots
 
