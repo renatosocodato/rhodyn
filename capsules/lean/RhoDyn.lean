@@ -27,3 +27,5 @@ import RhoDyn.WeightedChannel
 import RhoDyn.ReactionConservation
 import RhoDyn.ObservedPassage
 import RhoDyn.Forest
+
+import RhoDyn.ResidualFits

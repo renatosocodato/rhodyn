@@ -176,6 +176,18 @@ end
     @test residual_sum_squares(rows) == 4
     @test getproperty.(rank_model_fits(rows), :model) == ["exact","shifted"]
     @test fit_model_rows(rows[1:1]).rmse == 1
+
+    floored = [EndpointRecord("wide", "e", 0, 2.0e-7),
+               EndpointRecord("narrow", "e", 0, 1.0e-7)]
+    fits = rank_model_fits(floored)
+    @test fits[1].bic == fits[2].bic
+    @test getproperty.(fits, :model) == ["narrow", "wide"]
+
+    zero_weight = fit_model_rows([EndpointRecord("zero", "e", 0, 1, 0)])
+    @test (zero_weight.n, zero_weight.rss, zero_weight.rmse) == (1, 0, 1)
+    signed_weights = fit_model_rows([EndpointRecord("signed", "a", 0, 1, 1),
+                                     EndpointRecord("signed", "b", 0, 1, -1)])
+    @test (signed_weights.rss, signed_weights.rmse) == (0, 1)
 end
 
 @testset "Exhaustive ties for four identities" begin

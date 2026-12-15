@@ -244,6 +244,8 @@ The numerical parity tests compare every exposed feature and all eleven decision
 
 The Lean rules formalize branch precedence, abstention above the width limit, alignment of equal indicators, interval containment, selection beyond the margin for ordered intervals, and the inclusive BIC difference threshold. They reason about computed guards and exact values. Floating-point feature agreement is checked numerically against the frozen rc5 data.
 
+The exact residual model uses integer observations and nonnegative integer weights. It proves that zero weighted loss requires zero residual at each positive-weight row and that a common affine transformation with fixed weights scales the loss by the squared gain. The strict and non-strict ranking rules assume the same nondecreasing score transform for every model and use raw loss to resolve score ties, including ties at the score floor. For the Julia BIC summary, compare models on the same endpoints with the same weights and parameter count. Zero-weight rows still enter the observation count and the unweighted RMSE, and legacy signed weights can cancel residual contributions. The proof concerns exact arithmetic, and numerical checks exercise the Julia score and tie-break.
+
 ## Deterministic named benchmark
 
 ```sh
