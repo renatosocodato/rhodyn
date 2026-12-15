@@ -123,4 +123,41 @@ theorem endpoint_sort_extrema (values : List Int) (slots : Nat) (enough : slots 
 
 #print axioms endpoint_sort_extrema
 #print axioms ordered_endpoint_extrema
+/-- Exact selected-endpoint sums with a fixed contribution and arbitrary
+    selection of the specified number of tied occurrences. -/
+def endpointSumBounds (fixed : Int) (tied : List Int) (slots : Nat) : Int × Int :=
+  let sorted := tied.mergeSort (fun a b => decide (a ≤ b))
+  (fixed + (sorted.take slots).sum, fixed + (sorted.drop (sorted.length - slots)).sum)
+
+/-- With independent tie choices on both lists, the difference range is
+    attained by pairing the smallest left sum with the largest right sum,
+    and conversely. This is the numerator before their shared positive
+    list-size and endpoint-scale normalization. -/
+theorem endpoint_difference_extrema (fixedLeft fixedRight : Int) (left right : List Int)
+    (leftSlots rightSlots : Nat) (leftEnough : leftSlots ≤ left.length)
+    (rightEnough : rightSlots ≤ right.length) :
+    let l := endpointSumBounds fixedLeft left leftSlots
+    let r := endpointSumBounds fixedRight right rightSlots
+    (∃ a b : List Int, a.Sublist left ∧ b.Sublist right ∧ a.length = leftSlots ∧ b.length = rightSlots ∧
+      fixedLeft + a.sum - (fixedRight + b.sum) = l.1 - r.2) ∧
+    (∃ a b : List Int, a.Sublist left ∧ b.Sublist right ∧ a.length = leftSlots ∧ b.length = rightSlots ∧
+      fixedLeft + a.sum - (fixedRight + b.sum) = l.2 - r.1) ∧
+    ∀ a b : List Int, a.Sublist left → b.Sublist right → a.length = leftSlots → b.length = rightSlots →
+      l.1 - r.2 ≤ fixedLeft + a.sum - (fixedRight + b.sum) ∧
+        fixedLeft + a.sum - (fixedRight + b.sum) ≤ l.2 - r.1 := by
+  dsimp only [endpointSumBounds]
+  obtain ⟨⟨llo, llos, llon, lloSum⟩, ⟨lhi, lhis, lhin, lhiSum⟩, leftBound⟩ :=
+    endpoint_sort_extrema left leftSlots leftEnough
+  obtain ⟨⟨rlo, rlos, rlon, rloSum⟩, ⟨rhi, rhis, rhin, rhiSum⟩, rightBound⟩ :=
+    endpoint_sort_extrema right rightSlots rightEnough
+  refine ⟨⟨llo, rhi, llos, rhis, llon, rhin, ?_⟩, ⟨lhi, rlo, lhis, rlos, lhin, rlon, ?_⟩, ?_⟩
+  · rw [lloSum, rhiSum]
+  · rw [lhiSum, rloSum]
+  · intro a b as bs an bn
+    have := leftBound a as an
+    have := rightBound b bs bn
+    omega
+
+#print axioms endpoint_difference_extrema
+
 end RhoDyn
