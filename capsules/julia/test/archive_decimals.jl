@@ -9,4 +9,5 @@ include(joinpath(@__DIR__, "../bin/archive-decimals.jl"))
     @test archive_units("0.000802007840056351", 10^18) == 802007840056351
     @test_throws ErrorException archive_units("0.76231", 10000)
     @test_throws ErrorException archive_units("NaN", 1)
+    @test_throws ErrorException archive_units("0.7623\n", 10000)
 end

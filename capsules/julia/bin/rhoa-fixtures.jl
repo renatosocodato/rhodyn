@@ -10,7 +10,7 @@ function rhoa_table(archive, file)
     if file == "rhoa_source_rows"
         bytes2hex(sha256(data)) == RHOA_SOURCE_SHA || error("Unexpected RhoA source table")
     end
-    return CSV.File(data; types=String, strict=true)
+    return CSV.File(data; delim=',', types=String, missingstring=nothing, strict=true)
 end
 
 function rhoa_source_matrix(archive)

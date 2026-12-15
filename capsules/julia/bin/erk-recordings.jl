@@ -12,7 +12,7 @@ function frozen_erk(root)
     bytes2hex(sha256(bytes)) == "60cfc64f95f529f72c05fff7ba523ac9d1ca0d804999273b8b6a5126bdbb3fb7" ||
         error("Frozen ERK observations SHA-256 mismatch")
     samples = RecordingTraces()
-    for row in CSV.File(bytes; types=String, strict=true)
+    for row in CSV.File(bytes; delim=',', types=String, missingstring=nothing, strict=true)
         key = (String(row.ligand), String(row.experiment), String(row.source_object))
         push!(get!(Vector{Tuple{Int,Int}}, samples, key), (Int(archive_units(row.time, 2)), Int(archive_units(row.signal, 10000))))
     end
@@ -27,7 +27,7 @@ function deposited_erk(bytes, frozen, references)
     for (ligand, dose) in ERK_DOSES
         raw = zip_readentry(archive, "Figure_3/Data/ALL_$ligand.csv")
         columns = ["Experiment", "Inhibitor", "Unique_Unique_Object", "Condition", "Time_in_min", "CN_ERK"]
-        for row in CSV.File(raw; types=String, strict=true, select=columns)
+        for row in CSV.File(raw; delim=',', types=String, missingstring=nothing, strict=true, select=columns)
             group = (ligand, String(row.Experiment))
             reference = get(references, group, nothing)
             isnothing(reference) && continue
@@ -62,9 +62,13 @@ function write_recordings(out, traces, frozen, references)
 end
 
 function export_erk(archive, original, reference, output)
-    references = Dict((String(row.ligand), String(row.experiment)) => (; row.original, row.cells)
-                      for row in CSV.File(reference; delim='\t', types=Dict(:original=>Bool, :first_frame=>Int, :cells=>Int))
-                      if row.first_frame == 1)
+    reference_bytes = read(reference)
+    bytes2hex(sha256(reference_bytes)) == "9963bf7a41f8e48a43605b8f7cf5b964577472486f1172427f97265f8210de1c" ||
+        error("ERK recording reference SHA-256 mismatch")
+    rows = CSV.File(reference_bytes; delim='\t', types=String, missingstring=nothing, strict=true)
+    references = Dict((String(row.ligand), String(row.experiment)) =>
+                      (; original=row.original == "TRUE", cells=parse(Int, row.cells))
+                      for row in rows if row.first_frame == "1")
     frozen = frozen_erk(original)
     traces = deposited_erk(read(archive), frozen, references)
     report = IOBuffer()

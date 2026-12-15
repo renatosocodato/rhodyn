@@ -1,7 +1,7 @@
 # The archived reporters use exact decimal observation grids rather than
 # a tolerance on nearby binary64 values.
 function archive_units(text, scale::Integer)
-    parts = match(r"^([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$", text)
+    parts = match(r"\A([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?\z", text)
     isnothing(parts) && error("Expected an archived decimal value: $text")
     sign, whole, fraction, power = parts.captures
     places = something(fraction, "")
