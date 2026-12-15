@@ -2,6 +2,7 @@ import RhoDyn.Residence
 import RhoDyn.ExactScaling
 import RhoDyn.Shortlist
 import RhoDyn.Selection
+import RhoDyn.RankStability
 import RhoDyn.JointCutoff
 import RhoDyn.Endpoint
 import RhoDyn.Uncertainty

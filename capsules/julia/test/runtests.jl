@@ -70,6 +70,12 @@ if haskey(ENV,"RHODYN_RC5_FIXTURES")
             @test [s.max_signal for s in exact_scores] == Rational{BigInt}.(peak)
             @test joint_exchange_bounds(exact_duration, [s.max_signal for s in exact_scores], places) ==
                 joint_exchange_bounds(duration, peak, places)
+            certificate = cutoff_stability(exact_duration .// scale, duration, places)
+            @info "Certified residence cutoff" cohort=dataset stable=certificate.stable gap=Float64(certificate.separation)
+            if certificate.stable
+                @test rank.residence_list ==
+                    Set((scores[i].condition,scores[i].replicate,scores[i].cell_id) for i in certificate.selected)
+            end
             capacity = (a.slots, b.slots, sum(a.tied .& b.fixed), sum(a.fixed .& b.tied),
                         sum(a.tied .& b.tied), sum(a.tied .& excluded_b), sum(excluded_a .& b.tied),
                         sum(a.fixed .& b.fixed), sum(a.fixed .& excluded_b))
@@ -372,4 +378,16 @@ end
     @test RhoDyn.top_benchmark_quartile([-0.0,0.0,0.0,0.0]) == Set([1])
     @test_throws ArgumentError RhoDyn.top_benchmark_quartile([NaN,0])
     @test RhoDyn.leave_one_out_centroid([[0.0],[-1.0],[1.0]],["held","first","second"])[1]=="first"
+end
+
+@testset "Exact cutoff stability" begin
+    result = cutoff_stability([4//5, 4//5, 1//2], [79//100, 4//5, 51//100], 2)
+    @test result.stable
+    @test Set(result.selected) == Set([1, 2])
+    @test result.separation == 7//25
+    @test !cutoff_stability([2, 0], [1, 1], 1).stable
+    @test !cutoff_stability([1, 1], [1, 1], 1).stable
+    @test cutoff_stability([1, 1], [1, 1], 2).stable
+    @test_throws ArgumentError cutoff_stability([1, 2], [1], 1)
+    @test_throws ArgumentError cutoff_stability([1], [Inf], 1)
 end

@@ -67,6 +67,10 @@ trace.residence_fraction  # 3//5
 
 Use rationals for exact decimal inputs. Passing finite floats preserves their stored values before subtracting timestamps. `exact_trace_ticks` exposes the time origin, lattice scales and integer inputs to the discrete model. Compare exact fractions and reconstructed peak values without converting to Float64. `joint_exchange_bounds` accepts exact rational scores. To round an exact fraction for ranking at six decimal places, use `round(BigInt, fraction * 10^6)`. The ordinary scoring API and the paper replay retain the archived numeric path.
 
+### Stability at a ranking cutoff
+
+Use `cutoff_stability(exact_scores, approximate_scores, size)` on aligned scores at the actual ranking precision. This computes each absolute error as an exact rational and reports the gap between the lowest possible selected score and the highest possible excluded score. A positive gap guarantees the same membership under all score values inside those symmetric error bounds. The Lean proof uses integer scores on a common positive scale. The certificate concerns membership for the supplied comparisons. A tie across the boundary calls for the existing exchange bounds.
+
 ## Optional diagnostic plots
 
 Use the locked environment in `capsules/julia/diagnostics` to load RhoDyn and CairoMakie together. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
