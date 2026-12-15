@@ -26,8 +26,9 @@ jobs:
         run: rhodyn validate examples/synthetic_trajectory.csv
       - name: Install source distribution with test extras
         run: |
-          sdist=$(find dist -maxdepth 1 -name '*.tar.gz')
-          python -m pip install --force-reinstall "${sdist}[benchmarks,plots]"
+          set -- dist/*.tar.gz
+          test "$#" -eq 1
+          python -m pip install --force-reinstall "$1[benchmarks,plots]"
       - name: Run tests
         env:
           MPLBACKEND: Agg
