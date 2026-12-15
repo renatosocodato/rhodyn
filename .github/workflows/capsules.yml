@@ -48,6 +48,15 @@ jobs:
           julia --startup-file=no --project=capsules/julia capsules/julia/bin/erk-recordings.jl /tmp/rhodyn-figure-3.zip /tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5 capsules/shared/erk-recordings-reference.tsv /tmp/rhodyn-erk-recordings.tsv
           cmp /tmp/rhodyn-erk-oracle.tsv /tmp/rhodyn-erk-recordings.tsv
           julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordings.jl /tmp/rhodyn-erk-recordings.tsv capsules/shared/erk-recordings-reference.tsv
+      - name: Replay the deposited DRG calcium traces in Julia
+        run: |
+          origin=https://zenodo.org/api/records/14907827/files
+          for kind in traces info; do
+            file="sstlineage_ly_drg_$kind.csv"
+            curl --retry 3 --retry-all-errors --max-time 120 -fLsS "$origin/$file/content" -o "/tmp/$file"
+          done
+          reference=/tmp/rhodyn-reference/rhodyn-jcs-tools-resources-rc5/case_studies/stage7_public_signaling/drg_calcium_tidy_trajectories.csv
+          julia --startup-file=no --project=capsules/julia capsules/julia/bin/drg-traces.jl /tmp/sstlineage_ly_drg_traces.csv /tmp/sstlineage_ly_drg_info.csv "$reference" /tmp/rhodyn-native-drg.csv
       - name: Replay the archived Raichu-RhoA experiment in Julia
         run: |
           curl --retry 3 --max-time 120 -fLsS https://github.com/renatosocodato/rhodyn/releases/download/v0.1.0/RhoDyn-rc5-reproduction-20261215-verified-rankings.zip -o /tmp/rhodyn-rhoa-archive.zip

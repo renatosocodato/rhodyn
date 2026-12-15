@@ -93,6 +93,16 @@ julia --startup-file=no --project=capsules/julia capsules/julia/test/erk_recordi
 (cd capsules/lean && lake env lean --run CheckERKRecordings.lean /tmp/erk-recordings.tsv ../shared/erk-recordings-reference.tsv)
 ```
 
+### Reproduce the DRG calcium traces from the deposited inputs
+
+Use the trace and metadata CSVs from the [DRG deposit](https://doi.org/10.5281/zenodo.14907827). Julia verifies the input digests, preserves the first 120 cells in source order and keeps their mouse, ganglion and ROI labels. It reconstructs the three 200-frame episodes per cell, checks each of 72,000 rows against the frozen six-significant-digit table, and then scores the reconstructed traces. At 90 places, the reproduced peak and residence rankings permit 0–16 exchanges, or 0–32 differing memberships.
+
+```sh
+julia --startup-file=no --project=capsules/julia capsules/julia/bin/drg-traces.jl /path/to/sstlineage_ly_drg_traces.csv /path/to/sstlineage_ly_drg_info.csv /path/to/drg_calcium_tidy_trajectories.csv /tmp/rhodyn-native-drg.csv
+```
+
+The third argument is the archived table in `case_studies/stage7_public_signaling/` of the frozen rc5 source. Each episode has its own relative time grid. The three episodes remain observations of the same cell.
+
 ### Reproduce the Raichu-RhoA example
 
 The RhoA replay starts with the archived ratio table and flags, normalises each of the 20 trajectories by its own mean over the 10 baseline frames, and verifies all 300 trace scores and 15 threshold-window summaries. The primary window is 0–10.5 min. The longer comparison uses adjacent valid half-minute intervals for 39 min of exposure. The gap-hold sensitivity spans 44 min and is checked separately. Peak includes the terminal and isolated valid samples. Lean proves that bridging gaps or appending observations can only add absolute residence time when the scores and threshold are held fixed.
