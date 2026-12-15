@@ -168,6 +168,7 @@ end
 
 include("exact.jl")
 include("sensitivity.jl")
+include("paired_outcomes.jl")
 include("analysis.jl")
 include("uncertainty.jl")
 include("dynamics.jl")

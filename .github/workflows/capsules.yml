@@ -5,6 +5,11 @@ on:
   push:
     paths: ['capsules/**', '.github/workflows/capsules.yml']
   workflow_dispatch:
+    inputs:
+      full_fra1:
+        description: Reproduce the Fra-1 analysis from the published 582 MB workbook archive
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -46,6 +51,18 @@ jobs:
           curl --retry 3 --max-time 120 -fLsS https://github.com/renatosocodato/rhodyn/releases/download/v0.1.0/RhoDyn-rc5-reproduction-20261215-verified-rankings.zip -o /tmp/rhodyn-rhoa-archive.zip
           python3 capsules/shared/export_rhoa_replay.py /tmp/rhodyn-rhoa-archive.zip /tmp/rhodyn-rhoa-fixtures
           julia --startup-file=no --project=capsules/julia capsules/julia/test/rhoa_replay.jl /tmp/rhodyn-rhoa-fixtures
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay.jl
+      - name: Replay all Fra-1 wells in Julia
+        if: github.event_name == 'workflow_dispatch' && inputs.full_fra1
+        run: |
+          curl --retry 2 --max-time 300 -fLsS https://ndownloader.figshare.com/files/51219458 -o /tmp/rhodyn-fra1-source.zip
+          unzip -q /tmp/rhodyn-rhoa-archive.zip '*/rc5/reproducibility/FRA1_*.csv' '*/rc5/reproducibility/FRA1_SOURCE_SHA256SUMS' '*/rc5/reproducibility/prepare_fra1_source.py' -d /tmp/rhodyn-fra1-reference
+          reference=/tmp/rhodyn-fra1-reference/RhoDyn-rc5-reproduction-20261215-verified-rankings/rc5/reproducibility
+          python3 -m venv /tmp/rhodyn-fra1-python
+          /tmp/rhodyn-fra1-python/bin/python -m pip install 'openpyxl==3.1.5' 'lxml==6.0.2' 'numpy==2.3.5'
+          python3 "$reference/prepare_fra1_source.py" /tmp/rhodyn-fra1-source.zip /tmp/rhodyn-fra1-workbooks
+          /tmp/rhodyn-fra1-python/bin/python capsules/shared/export_fra1_workbooks.py /tmp/rhodyn-fra1-workbooks /tmp/rhodyn-fra1-fixtures --reference "$reference/FRA1_WELLS.csv"
+          julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay.jl /tmp/rhodyn-fra1-fixtures "$reference" /tmp/rhodyn-fra1-lean.tsv
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: capsules/lean
@@ -128,6 +145,13 @@ jobs:
             exit 1
           fi
           grep -F 'trace-level RhoA score disagrees' /tmp/rhodyn-wrong-rhoa-residence.log
+      - name: Check Fra-1 endpoint arithmetic
+        working-directory: capsules/lean
+        run: lake env lean CheckFra1Endpoints.lean
+      - name: Replay all Fra-1 tie bounds in Lean
+        if: github.event_name == 'workflow_dispatch' && inputs.full_fra1
+        working-directory: capsules/lean
+        run: lake env lean --run CheckFra1Endpoints.lean /tmp/rhodyn-fra1-lean.tsv /tmp/rhodyn-fra1-fixtures/reference.tsv
   julia-plots:
     runs-on: ubuntu-latest
     steps:

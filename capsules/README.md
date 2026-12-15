@@ -105,6 +105,23 @@ julia --startup-file=no --project=capsules/julia capsules/julia/test/rhoa_replay
 (cd capsules/lean && lake env lean --run CheckRhoA.lean /tmp/rhoa-fixtures)
 ```
 
+### Reproduce the paired ERK–Fra-1 analysis
+
+Julia's `paired_well_rankings` accepts a regular-cadence trace matrix with one cell per column and aligned nuclear Fra-1 intensities. It calibrates an inclusive 75th-percentile reporter threshold on complete traces before pairing with finite endpoints. The comparison uses the top quarter within each well and treatment, and standardises endpoint contrasts by the sample SD across paired cells in that well. The full replay verifies 484 well–reference contrasts across 242 eligible wells on three plates, with equal-well summaries and separate cell-weighted summaries. It also checks that exact trapezoid sums and the archived binary64 calculation yield the same area cutoff classes.
+
+Lean proves that the difference between two independently tie-resolved endpoint sums attains both bounds. Its executable reads the paired identities and scores exported by Julia, independently computes exact sums from the binary64 Fra-1 values, and checks cutoff counts, exchange bounds, and the archived standardised differences. The Julia replay checks the upstream worksheet conversion, well eligibility and plate summaries. The bounds describe admissible selections on these observed cells.
+
+Use the [Figshare SourceData.zip](https://doi.org/10.6084/m9.figshare.27047617.v1) and the [rc5 reproduction companion](https://doi.org/10.5281/zenodo.25232125). Set `reference` to the companion's `rc5/reproducibility` directory and use a Python environment with openpyxl 3.1.5, lxml 6.0.2 and NumPy 2.3.5. The converter verifies the three original workbook digests and keeps the converted observations local.
+
+```sh
+python3 "$reference/prepare_fra1_source.py" /path/to/SourceData.zip /tmp/fra1-workbooks
+python3 capsules/shared/export_fra1_workbooks.py /tmp/fra1-workbooks /tmp/fra1-fixtures --reference "$reference/FRA1_WELLS.csv"
+julia --startup-file=no --project=capsules/julia capsules/julia/test/fra1_replay.jl /tmp/fra1-fixtures "$reference" /tmp/fra1-lean.tsv
+(cd capsules/lean && lake env lean --run CheckFra1Endpoints.lean /tmp/fra1-lean.tsv /tmp/fra1-fixtures/reference.tsv)
+```
+
+The capsule workflow runs a small calibration check on each change. Select `full_fra1` when running the workflow manually to include the full source-archive replay.
+
 ## Optional diagnostic plots
 
 Use the locked environment in `capsules/julia/diagnostics` to load RhoDyn and CairoMakie together. The five diagnostic functions return a figure and axis. They accept an existing axis via `ax` and leave the legend off by default in that mode. New plots put the legend above the data. The trace connects observed samples for display and shades the declared window within the measured-signal view. The manuscript figure scripts remain in R.
